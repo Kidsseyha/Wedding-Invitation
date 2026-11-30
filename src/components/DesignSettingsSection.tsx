@@ -1354,7 +1354,7 @@ export default function DesignSettingsSection({
         />
       )}
 
-      {/* 3. រូបថតគូស្នេហ៍ចម្បង (Hero Portrait Photo) */}
+      {/* 3. រូបថតលិខិតអញ្ជើញ (Invitation Photo) */}
       <DesignFilePicker
         label="រូបថតលិខិតអញ្ជើញ"
         previewUrl={
@@ -1364,128 +1364,9 @@ export default function DesignSettingsSection({
         }
         onFileSelected={(url) => onUpdateEventImage(url)}
         aspectClass="aspect-[3/4] w-48 mx-auto"
-        helpText="រូបថតបង្ហាញនៅចំកណ្តាលលិខិតអញ្ជើញ (Shown in the middle of the invitation)"
+        helpText="រូបថតបង្ហាញលើក្របសំបុត្រ ចំកណ្តាលលិខិតអញ្ជើញ និងពេលចែករំលែកតំណភ្ជាប់"
         theme={theme}
       />
-
-      {/* 3.5. រូបភាពផ្ទៃខាងក្រោយទំព័រមុខដំបូង (Infront / First Webpage Cover Background) */}
-      <div className={`space-y-3 p-4 rounded-2xl border shadow-xl ${
-        theme === 'light'
-          ? 'bg-amber-50/50 border-amber-200/90'
-          : 'bg-gradient-to-br from-black via-black/80 to-black border-amber-500/35'
-      }`}>
-        <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b ${
-          theme === 'light' ? 'border-amber-200' : 'border-amber-500/20'
-        }`}>
-          <div className="flex items-center gap-2">
-            <div className={`w-7 h-7 rounded-lg ${theme === 'light' ? 'bg-amber-200 text-amber-950' : 'bg-amber-400/20 text-amber-300'} flex items-center justify-center shrink-0`}>
-              <Sparkles className="w-4 h-4 text-amber-600" />
-            </div>
-            <div>
-              <h4 className={`text-xs sm:text-sm font-bold font-moul ${theme === 'light' ? 'text-amber-950' : 'text-amber-200'}`}>
-                រូបភាពផ្ទៃខាងក្រោយទំព័រមុខដំបូង (Infront / First Page Cover Background)
-              </h4>
-              <p className={`text-[11px] ${theme === 'light' ? 'text-neutral-600' : 'text-amber-300/70'} font-khmer`}>
-                រូបភាពផ្ទៃខាងក្រោយសម្រាប់ផ្ទាំងក្របសំបុត្រអញ្ជើញនៅទំព័រមុខដំបូងគេ (Infront Envelope Background)
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-            {/* Save to Database Button */}
-            {onSave && (
-              <button
-                type="button"
-                onClick={handleSaveToDatabase}
-                disabled={isSaving}
-                className={`px-2.5 py-1 rounded-lg text-xs font-khmer font-bold flex items-center gap-1.5 border transition-all active:scale-95 shadow-xs cursor-pointer ${
-                  justSaved
-                    ? 'bg-emerald-500 text-white border-emerald-400'
-                    : theme === 'light'
-                    ? 'bg-amber-200/80 hover:bg-amber-300 text-amber-950 border-amber-400'
-                    : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-500/40'
-                }`}
-                title="រក្សាទុកការផ្លាស់ប្តូររូបភាពផ្ទៃខាងក្រោយទៅក្នុង Database"
-              >
-                {isSaving ? (
-                  <RefreshCw className="w-3 h-3 animate-spin" />
-                ) : justSaved ? (
-                  <Check className="w-3 h-3" />
-                ) : (
-                  <Save className="w-3 h-3" />
-                )}
-                <span>{justSaved ? 'បានរក្សាទុក' : 'រក្សាទុក (Save)'}</span>
-              </button>
-            )}
-
-            {/* Hide / Release (បិទ/លែងលាក់) Button */}
-            <button
-              type="button"
-              onClick={() => onUpdateConfig('hide_cover_background', !config.hide_cover_background)}
-              className={`px-2.5 py-1 rounded-lg border font-khmer font-bold text-xs flex items-center gap-1.5 shadow-md transition-all active:scale-95 ${
-                config.hide_cover_background
-                  ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-600 dark:text-emerald-400 border-emerald-500/40 ring-1 ring-emerald-400/30'
-                  : theme === 'light'
-                  ? 'bg-amber-100 hover:bg-amber-200/80 text-amber-900 border-amber-300'
-                  : 'bg-amber-950/40 hover:bg-amber-900/50 text-amber-300 border-amber-500/30'
-              }`}
-              title={config.hide_cover_background ? 'លែងលាក់/បង្ហាញរូបភាព (Release/Show)' : 'បិទ/លាក់រូបភាព (Hide/Ride)'}
-            >
-              {config.hide_cover_background ? (
-                <>
-                  <Eye className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>លែងលាក់ (Release)</span>
-                </>
-              ) : (
-                <>
-                  <EyeOff className="w-3.5 h-3.5 text-amber-500" />
-                  <span>បិទ/លាក់ (Hide)</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* When hidden, show compact status alert; when released, show presets and upload controls */}
-        {config.hide_cover_background ? (
-          <div className={`p-4 rounded-xl border text-center flex flex-col items-center justify-center gap-2 ${
-            theme === 'light' ? 'bg-amber-100/50 border-amber-300 text-amber-950' : 'bg-black/50 border-amber-500/30 text-amber-200'
-          }`}>
-            <EyeOff className="w-6 h-6 text-amber-500" />
-            <div className="text-xs font-khmer font-bold">
-              ផ្ទាំងរូបភាពខាងមុខធៀបត្រូវបានបិទ/លាក់ (Cover Background is Hidden)
-            </div>
-            <p className={`text-[11px] ${theme === 'light' ? 'text-neutral-600' : 'text-amber-300/70'} font-khmer max-w-sm`}>
-              ផ្ទាំងក្របសំបុត្រអញ្ជើញខាងមុខនឹងមិនបង្ហាញរូបភាពផ្ទៃខាងក្រោយឡើយ។ ចុច «លែងលាក់ (Release)» ដើម្បីបើកបង្ហាញ និងជ្រើសរើសរូបភាពឡើងវិញ។
-            </p>
-            <button
-              type="button"
-              onClick={() => onUpdateConfig('hide_cover_background', false)}
-              className="mt-1 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 font-khmer text-xs font-bold shadow flex items-center gap-1.5 transition-all active:scale-95"
-            >
-              <Eye className="w-3.5 h-3.5" />
-              <span>លែងលាក់ (Release & Show Presets)</span>
-            </button>
-          </div>
-        ) : (
-          <>
-            {/* Custom Upload for Cover Background */}
-            <DesignFilePicker
-              label="ឬបញ្ចូលរូបភាពផ្ទៃខាងក្រោយទំព័រមុខផ្ទាល់ខ្លួន (Custom Upload for Infront Cover)"
-              previewUrl={config.cover_background || ''}
-              onFileSelected={(url) => {
-                onUpdateConfig('cover_background', url);
-                if (config.hide_cover_background) {
-                  onUpdateConfig('hide_cover_background', false);
-                }
-              }}
-              aspectClass="aspect-[16/9] w-full"
-              helpText="រូបភាពផ្ទៃខាងក្រោយសម្រាប់ក្របសំបុត្រអញ្ជើញខាងមុខ (Infront Envelope Screen)"
-              theme={theme}
-            />
-          </>
-        )}
-      </div>
 
       {/* 4. ការរចនាស៊ុមស្លាកឈ្មោះភ្ញៀវ (Guest Name Label & Frame Design) */}
       <div className={`p-4 rounded-2xl border space-y-3.5 ${
