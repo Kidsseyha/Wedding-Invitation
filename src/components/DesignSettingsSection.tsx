@@ -1356,7 +1356,7 @@ export default function DesignSettingsSection({
 
       {/* 3. រូបថតគូស្នេហ៍ចម្បង (Hero Portrait Photo) */}
       <DesignFilePicker
-        label="រូបថតគូស្នេហ៍ចម្បង (Main Couple Portrait)"
+        label="រូបថតលិខិតអញ្ជើញ"
         previewUrl={
           [eventImage, config.image].find(
             (u) => typeof u === 'string' && !['', 'none', 'null', 'undefined', 'false'].includes(u.trim().toLowerCase())
