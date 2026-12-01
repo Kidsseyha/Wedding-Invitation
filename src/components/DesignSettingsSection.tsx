@@ -362,18 +362,73 @@ export const MUSIC_BACKGROUND_PRESETS = [
 
 import { compressImageFile } from '../utils/imageCompressor';
 
-// Helper to compress image
+// Helper to compress image or preserve original file quality & resolution
 function compressImage(file: File, maxWidth = 800, maxHeight = 800, quality = 0.68): Promise<string> {
   return compressImageFile(file, { maxWidth, maxHeight, quality });
+}
+
+function readOriginalImageFile(file: File): Promise<{ dataUrl: string; width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawDataUrl) {
+        reject(new Error('Failed to read image file'));
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const naturalW = img.naturalWidth || img.width;
+        const naturalH = img.naturalHeight || img.height;
+        // Keep exact original file bytes when <= 650KB so Firestore 1MB doc limit is respected
+        if (file.size <= 650 * 1024) {
+          resolve({ dataUrl: rawDataUrl, width: naturalW, height: naturalH });
+          return;
+        }
+        // For very large multi-MB camera photos, preserve original aspect ratio at high resolution
+        const maxDim = 2048;
+        let targetW = naturalW;
+        let targetH = naturalH;
+        if (targetW > maxDim || targetH > maxDim) {
+          const ratio = Math.min(maxDim / targetW, maxDim / targetH);
+          targetW = Math.round(targetW * ratio);
+          targetH = Math.round(targetH * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve({ dataUrl: rawDataUrl, width: naturalW, height: naturalH });
+          return;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const mimeType = file.type === 'image/png' && file.size <= 900 * 1024 ? 'image/png' : 'image/jpeg';
+        resolve({
+          dataUrl: canvas.toDataURL(mimeType, 0.92),
+          width: naturalW,
+          height: naturalH,
+        });
+      };
+      img.onerror = () => resolve({ dataUrl: rawDataUrl, width: 0, height: 0 });
+      img.src = rawDataUrl;
+    };
+    reader.onerror = (err) => reject(err);
+    reader.readAsDataURL(file);
+  });
 }
 
 interface FilePickerProps {
   label: string;
   previewUrl: string;
   onFileSelected: (url: string) => Promise<void> | void;
+  preserveOriginalQuality?: boolean;
   aspectClass?: string;
   customContainerClass?: string;
   previewHeaderBadge?: ReactNode;
+  hideDefaultPreview?: boolean;
   defaultFilename?: string;
   helpText?: string;
   extraControls?: ReactNode;
@@ -386,9 +441,11 @@ function DesignFilePicker({
   label,
   previewUrl,
   onFileSelected,
+  preserveOriginalQuality = false,
   aspectClass = 'aspect-[16/9]',
   customContainerClass,
   previewHeaderBadge,
+  hideDefaultPreview = false,
   helpText,
   extraControls,
   theme = 'dark',
@@ -397,6 +454,7 @@ function DesignFilePicker({
 }: FilePickerProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [fileName, setFileName] = useState<string>('No file chosen');
+  const [originalDimensions, setOriginalDimensions] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -415,7 +473,16 @@ function DesignFilePicker({
     setIsProcessing(true);
     setSaveState('saving');
     try {
-      const dataUrl = await compressImage(file);
+      let dataUrl: string;
+      if (preserveOriginalQuality) {
+        const res = await readOriginalImageFile(file);
+        dataUrl = res.dataUrl;
+        if (res.width > 0 && res.height > 0) {
+          setOriginalDimensions(`${res.width} × ${res.height}px`);
+        }
+      } else {
+        dataUrl = await compressImage(file);
+      }
       await onFileSelected(dataUrl);
       setSaveState('saved');
       savedTimerRef.current = setTimeout(() => {
@@ -466,58 +533,69 @@ function DesignFilePicker({
       </div>
 
       {/* Preview Section */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className={`text-[11px] ${theme === 'light' ? 'text-neutral-600' : 'text-amber-300/70'} font-khmer`}>
-            Preview
-          </span>
-          {previewHeaderBadge}
-        </div>
-        <div className={
-          customContainerClass
-            ? customContainerClass
-            : `relative w-full ${aspectClass} rounded-xl overflow-hidden border ${
-                theme === 'light' ? 'border-amber-300 bg-amber-100/30' : 'border-amber-500/30 bg-black'
-              } flex items-center justify-center`
-        }>
-          {customPreviewRenderer ? (
-            customPreviewRenderer
-          ) : previewUrl && previewUrl !== 'none' ? (
-            <img
-              key={previewUrl}
-              src={previewUrl}
-              alt="Preview"
-              style={previewImgStyle}
-              className="w-full h-full object-cover object-center transition-transform duration-150"
-            />
-          ) : previewUrl === 'none' ? (
-            <div className={`flex flex-col items-center gap-1.5 p-3 text-center ${theme === 'light' ? 'text-amber-900' : 'text-amber-500/80'}`}>
-              <EyeOff className={`w-8 h-8 opacity-60 ${theme === 'light' ? 'text-amber-800' : 'text-amber-500'}`} />
-              <span className="text-[10px] font-khmer font-bold leading-normal">លាក់រូបភាពទាំងស្រុង (Hidden Completely)</span>
-            </div>
-          ) : (
-            <div className={`flex flex-col items-center gap-1 ${theme === 'light' ? 'text-neutral-400' : 'text-neutral-500'}`}>
-              <ImageIcon className="w-8 h-8 opacity-40" />
-              <span className="text-[10px]">No image selected</span>
-            </div>
-          )}
+      {!hideDefaultPreview && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className={`text-[11px] ${theme === 'light' ? 'text-neutral-600' : 'text-amber-300/70'} font-khmer`}>
+              Preview
+            </span>
+            {previewHeaderBadge}
+          </div>
+          <div className={
+            customContainerClass
+              ? customContainerClass
+              : `relative w-full ${aspectClass} rounded-xl overflow-hidden border ${
+                  theme === 'light' ? 'border-amber-300 bg-amber-100/30' : 'border-amber-500/30 bg-black'
+                } flex items-center justify-center`
+          }>
+            {customPreviewRenderer ? (
+              customPreviewRenderer
+            ) : previewUrl && previewUrl !== 'none' ? (
+              <img
+                key={previewUrl}
+                src={previewUrl}
+                alt="Preview"
+                style={previewImgStyle}
+                className="w-full h-full object-cover object-center transition-transform duration-150"
+              />
+            ) : previewUrl === 'none' ? (
+              <div className={`flex flex-col items-center gap-1.5 p-3 text-center ${theme === 'light' ? 'text-amber-900' : 'text-amber-500/80'}`}>
+                <EyeOff className={`w-8 h-8 opacity-60 ${theme === 'light' ? 'text-amber-800' : 'text-amber-500'}`} />
+                <span className="text-[10px] font-khmer font-bold leading-normal">លាក់រូបភាពទាំងស្រុង (Hidden Completely)</span>
+              </div>
+            ) : (
+              <div className={`flex flex-col items-center gap-1 ${theme === 'light' ? 'text-neutral-400' : 'text-neutral-500'}`}>
+                <ImageIcon className="w-8 h-8 opacity-40" />
+                <span className="text-[10px]">No image selected</span>
+              </div>
+            )}
 
-          {isProcessing && (
-            <div className="absolute inset-0 bg-black/70 flex items-center justify-center text-amber-300 text-xs font-khmer">
-              <RefreshCw className="w-4 h-4 animate-spin mr-1.5" /> កំពុងរក្សាទុក...
-            </div>
-          )}
+            {isProcessing && (
+              <div className="absolute inset-0 bg-black/70 flex items-center justify-center text-amber-300 text-xs font-khmer">
+                <RefreshCw className="w-4 h-4 animate-spin mr-1.5" /> កំពុងរក្សាទុក...
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* File Input Control Line: "No file chosen" + "ដាក់រូបភាព" Button */}
       <div className="pt-1 flex items-center justify-between gap-2">
-        <div className={`flex-1 truncate text-xs font-mono px-3 py-2 rounded-xl border ${
+        <div className={`flex-1 truncate text-xs font-mono px-3 py-2 rounded-xl border flex items-center justify-between gap-2 ${
           theme === 'light'
             ? 'bg-white text-neutral-600 border-amber-200'
             : 'text-neutral-400 bg-black/60 border-neutral-700/50'
         }`}>
-          {fileName}
+          <span className="truncate">{fileName}</span>
+          {preserveOriginalQuality && (
+            <span className={`shrink-0 text-[10px] font-khmer font-bold px-2 py-0.5 rounded-full border ${
+              theme === 'light'
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+            }`}>
+              {originalDimensions ? `ទំហំដើម ${originalDimensions}` : 'រក្សារូបដើម & ទំហំដើម 100%'}
+            </span>
+          )}
         </div>
 
         <input
@@ -1321,28 +1399,29 @@ export default function DesignSettingsSection({
         const portraitZoom = typeof config.portrait_zoom === 'number' && !Number.isNaN(config.portrait_zoom) ? config.portrait_zoom : 1;
         const portraitOffsetX = typeof config.portrait_offset_x === 'number' && !Number.isNaN(config.portrait_offset_x) ? config.portrait_offset_x : 0;
         const portraitOffsetY = typeof config.portrait_offset_y === 'number' && !Number.isNaN(config.portrait_offset_y) ? config.portrait_offset_y : 0;
+        const defaultTemplatePortrait = getCategoryCoverImage(currentCategory || 'wedding');
         const activePortraitUrl =
           [eventImage, config.image].find(
             (u) => typeof u === 'string' && !['', 'none', 'null', 'undefined', 'false'].includes(u.trim().toLowerCase())
-          ) || getCategoryCoverImage(currentCategory || 'wedding');
+          ) || defaultTemplatePortrait;
 
         const shapeFrameContainerClass =
           currentPortraitShape === 'heart'
-            ? 'relative mx-auto my-2 w-52 h-52 sm:w-64 sm:h-64 aspect-square flex items-center justify-center filter drop-shadow-[0_12px_30px_rgba(245,158,11,0.4)]'
+            ? 'relative mx-auto my-1.5 w-44 h-44 sm:w-52 sm:h-52 aspect-square flex items-center justify-center filter drop-shadow-[0_10px_25px_rgba(245,158,11,0.4)]'
             : currentPortraitShape === 'oval'
-            ? 'relative mx-auto my-2 w-48 sm:w-56 aspect-[3/4] flex items-center justify-center filter drop-shadow-[0_12px_30px_rgba(245,158,11,0.4)]'
+            ? 'relative mx-auto my-1.5 w-40 sm:w-48 aspect-[3/4] flex items-center justify-center filter drop-shadow-[0_10px_25px_rgba(245,158,11,0.4)]'
             : currentPortraitShape === 'capsule'
-            ? 'relative mx-auto my-2 w-44 sm:w-52 aspect-[2/3] flex items-center justify-center filter drop-shadow-[0_12px_30px_rgba(245,158,11,0.4)]'
-            : `relative mx-auto my-2 overflow-hidden flex items-center justify-center bg-neutral-900 border-[5px] border-amber-400 shadow-[0_12px_35px_rgba(245,158,11,0.38)] transition-all duration-300 ${
+            ? 'relative mx-auto my-1.5 w-36 sm:w-44 aspect-[2/3] flex items-center justify-center filter drop-shadow-[0_10px_25px_rgba(245,158,11,0.4)]'
+            : `relative mx-auto my-1.5 overflow-hidden flex items-center justify-center bg-neutral-900 border-[4px] border-amber-400 shadow-[0_10px_28px_rgba(245,158,11,0.38)] transition-all duration-300 ${
                 currentPortraitShape === 'circle'
-                  ? 'w-48 h-48 sm:w-56 sm:h-56 aspect-square rounded-full'
+                  ? 'w-44 h-44 sm:w-52 sm:h-52 aspect-square rounded-full'
                   : currentPortraitShape === 'arch'
-                  ? 'w-48 sm:w-56 aspect-[3/4] rounded-t-full rounded-b-3xl'
+                  ? 'w-40 sm:w-48 aspect-[3/4] rounded-t-full rounded-b-3xl'
                   : currentPortraitShape === 'leaf'
-                  ? 'w-48 sm:w-56 aspect-[3/4] rounded-tl-[75px] rounded-br-[75px] rounded-tr-3xl rounded-bl-3xl sm:rounded-tl-[95px] sm:rounded-br-[95px]'
+                  ? 'w-40 sm:w-48 aspect-[3/4] rounded-tl-[65px] rounded-br-[65px] rounded-tr-2xl rounded-bl-2xl sm:rounded-tl-[80px] sm:rounded-br-[80px]'
                   : currentPortraitShape === 'square'
-                  ? 'w-48 h-48 sm:w-56 sm:h-56 aspect-square rounded-3xl ring-4 ring-amber-300/30'
-                  : 'w-56 sm:w-64 aspect-[4/3] rounded-3xl'
+                  ? 'w-44 h-44 sm:w-52 sm:h-52 aspect-square rounded-3xl ring-4 ring-amber-300/30'
+                  : 'w-48 sm:w-56 aspect-[4/3] rounded-3xl'
               }`;
 
         const clampZoom = (z: number) => Math.round(Math.min(3, Math.max(0.5, z)) * 100) / 100;
@@ -1351,126 +1430,176 @@ export default function DesignSettingsSection({
           <DesignFilePicker
             label="រូបភាពកម្រងព័ត៌មានអញ្ជើញ / Invitation profile picture"
             previewUrl={activePortraitUrl}
-            onFileSelected={(url) => onUpdateEventImage(url)}
-            customContainerClass={shapeFrameContainerClass}
-            previewHeaderBadge={
-              <span className={`text-[11px] font-khmer font-bold px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 ${
-                theme === 'light'
-                  ? 'bg-amber-100 text-amber-950 border-amber-300'
-                  : 'bg-amber-500/20 text-amber-300 border-amber-400/40'
-              }`}>
-                <Sparkles className="w-3 h-3 text-amber-500" />
-                <span>រាងរូបថត ៖ {selectedShapeMeta.nameKh}</span>
-              </span>
-            }
+            preserveOriginalQuality={true}
+            onFileSelected={async (url) => {
+              onUpdateConfig('portrait_zoom', 1);
+              onUpdateConfig('portrait_offset_x', 0);
+              onUpdateConfig('portrait_offset_y', 0);
+              await onUpdateEventImage(url);
+            }}
+            hideDefaultPreview={true}
             helpText="រូបភាពបង្ហាញតែនៅផ្នែកខាងលើ និងចំកណ្តាលនៃលិខិតអញ្ជើញ (Placed only in the top and middle of the invitation)"
             theme={theme}
-            customPreviewRenderer={
-              currentPortraitShape === 'heart' ? (
-                <div className="w-full h-full relative flex items-center justify-center">
-                  <svg className="w-full h-full overflow-hidden" viewBox="0 0 100 100">
-                    <defs>
-                      <clipPath id="design-preview-heart-clip">
-                        <path d="M 50,86 C 24,65 7,47 7,30 C 7,16 17,7 31,7 C 39,7 46,11 50,18 C 54,11 61,7 69,7 C 83,7 93,16 93,30 C 93,47 76,65 50,86 Z" />
-                      </clipPath>
-                    </defs>
-                    <g clipPath="url(#design-preview-heart-clip)">
-                      <image
-                        href={activePortraitUrl}
-                        xlinkHref={activePortraitUrl}
-                        width="100"
-                        height="100"
-                        preserveAspectRatio="xMidYMid slice"
-                        style={{
-                          transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
-                          transformOrigin: '50% 50%',
-                          transformBox: 'fill-box',
-                        }}
-                      />
-                    </g>
-                    <path
-                      d="M 50,86 C 24,65 7,47 7,30 C 7,16 17,7 31,7 C 39,7 46,11 50,18 C 54,11 61,7 69,7 C 83,7 93,16 93,30 C 93,47 76,65 50,86 Z"
-                      fill="none"
-                      stroke="#f59e0b"
-                      strokeWidth="1.5"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </div>
-              ) : currentPortraitShape === 'oval' ? (
-                <div className="w-full h-full relative flex items-center justify-center">
-                  <svg className="w-full h-full overflow-hidden" viewBox="0 0 100 134">
-                    <defs>
-                      <clipPath id="design-preview-oval-clip">
-                        <ellipse cx="50" cy="67" rx="44" ry="61" />
-                      </clipPath>
-                    </defs>
-                    <g clipPath="url(#design-preview-oval-clip)">
-                      <image
-                        href={activePortraitUrl}
-                        xlinkHref={activePortraitUrl}
-                        width="100"
-                        height="134"
-                        preserveAspectRatio="xMidYMid slice"
-                        style={{
-                          transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
-                          transformOrigin: '50% 50%',
-                          transformBox: 'fill-box',
-                        }}
-                      />
-                    </g>
-                    <ellipse
-                      cx="50"
-                      cy="67"
-                      rx="44"
-                      ry="61"
-                      fill="none"
-                      stroke="#f59e0b"
-                      strokeWidth="1.5"
-                    />
-                  </svg>
-                </div>
-              ) : currentPortraitShape === 'capsule' ? (
-                <div className="w-full h-full relative flex items-center justify-center">
-                  <svg className="w-full h-full overflow-hidden" viewBox="0 0 100 150">
-                    <defs>
-                      <clipPath id="design-preview-capsule-clip">
-                        <path d="M 50,6 L 92,50 L 92,100 L 50,144 L 8,100 L 8,50 Z" />
-                      </clipPath>
-                    </defs>
-                    <g clipPath="url(#design-preview-capsule-clip)">
-                      <image
-                        href={activePortraitUrl}
-                        xlinkHref={activePortraitUrl}
-                        width="100"
-                        height="150"
-                        preserveAspectRatio="xMidYMid slice"
-                        style={{
-                          transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
-                          transformOrigin: '50% 50%',
-                          transformBox: 'fill-box',
-                        }}
-                      />
-                    </g>
-                    <path
-                      d="M 50,6 L 92,50 L 92,100 L 50,144 L 8,100 L 8,50 Z"
-                      fill="none"
-                      stroke="#f59e0b"
-                      strokeWidth="1.5"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </div>
-              ) : undefined
-            }
-            previewImgStyle={{
-              transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
-              transformOrigin: 'center center',
-            }}
             extraControls={
               <div className={`mt-2.5 pt-3 border-t space-y-3 ${
                 theme === 'light' ? 'border-amber-200/80' : 'border-amber-500/20'
               }`}>
+                {/* Live Frame Shape Preview with Original Picture & Size + Zoom & Offset */}
+                <div className={`p-3 rounded-2xl border space-y-2 ${
+                  theme === 'light'
+                    ? 'bg-white/90 border-amber-200/90 shadow-inner'
+                    : 'bg-black/50 border-amber-500/25 shadow-inner'
+                }`}>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className={`text-[11px] font-khmer font-bold flex items-center gap-1.5 ${
+                      theme === 'light' ? 'text-amber-950' : 'text-amber-200'
+                    }`}>
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      <span>មើលគំរូរូបភាពក្នុងស៊ុម (Frame Shape Preview - រូបភាពដើម &amp; ទំហំដើម):</span>
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className={`text-[10px] font-khmer font-bold px-2.5 py-0.5 rounded-full border ${
+                        theme === 'light'
+                          ? 'bg-amber-100 text-amber-950 border-amber-300'
+                          : 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                      }`}>
+                        {selectedShapeMeta.nameKh}
+                      </span>
+                      {activePortraitUrl !== defaultTemplatePortrait && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateConfig('portrait_zoom', 1);
+                            onUpdateConfig('portrait_offset_x', 0);
+                            onUpdateConfig('portrait_offset_y', 0);
+                            onUpdateEventImage(defaultTemplatePortrait);
+                          }}
+                          className={`text-[10px] font-khmer font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
+                            theme === 'light'
+                              ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-300'
+                              : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-400/40'
+                          }`}
+                        >
+                          <RefreshCw className="w-2.5 h-2.5" />
+                          <span>រូបដើមគំរូ</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className={shapeFrameContainerClass}>
+                    {currentPortraitShape === 'heart' ? (
+                      <div className="w-full h-full relative flex items-center justify-center">
+                        <svg className="w-full h-full overflow-hidden" viewBox="0 0 100 100">
+                          <defs>
+                            <clipPath id="design-preview-heart-clip">
+                              <path d="M 50,86 C 24,65 7,47 7,30 C 7,16 17,7 31,7 C 39,7 46,11 50,18 C 54,11 61,7 69,7 C 83,7 93,16 93,30 C 93,47 76,65 50,86 Z" />
+                            </clipPath>
+                          </defs>
+                          <g clipPath="url(#design-preview-heart-clip)">
+                            <rect width="100" height="100" fill="#171717" />
+                            <image
+                              href={activePortraitUrl}
+                              xlinkHref={activePortraitUrl}
+                              width="100"
+                              height="100"
+                              preserveAspectRatio="xMidYMid meet"
+                              style={{
+                                transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
+                                transformOrigin: '50% 50%',
+                                transformBox: 'fill-box',
+                              }}
+                            />
+                          </g>
+                          <path
+                            d="M 50,86 C 24,65 7,47 7,30 C 7,16 17,7 31,7 C 39,7 46,11 50,18 C 54,11 61,7 69,7 C 83,7 93,16 93,30 C 93,47 76,65 50,86 Z"
+                            fill="none"
+                            stroke="#f59e0b"
+                            strokeWidth="1.5"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </div>
+                    ) : currentPortraitShape === 'oval' ? (
+                      <div className="w-full h-full relative flex items-center justify-center">
+                        <svg className="w-full h-full overflow-hidden" viewBox="0 0 100 134">
+                          <defs>
+                            <clipPath id="design-preview-oval-clip">
+                              <ellipse cx="50" cy="67" rx="44" ry="61" />
+                            </clipPath>
+                          </defs>
+                          <g clipPath="url(#design-preview-oval-clip)">
+                            <rect width="100" height="134" fill="#171717" />
+                            <image
+                              href={activePortraitUrl}
+                              xlinkHref={activePortraitUrl}
+                              width="100"
+                              height="134"
+                              preserveAspectRatio="xMidYMid meet"
+                              style={{
+                                transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
+                                transformOrigin: '50% 50%',
+                                transformBox: 'fill-box',
+                              }}
+                            />
+                          </g>
+                          <ellipse
+                            cx="50"
+                            cy="67"
+                            rx="44"
+                            ry="61"
+                            fill="none"
+                            stroke="#f59e0b"
+                            strokeWidth="1.5"
+                          />
+                        </svg>
+                      </div>
+                    ) : currentPortraitShape === 'capsule' ? (
+                      <div className="w-full h-full relative flex items-center justify-center">
+                        <svg className="w-full h-full overflow-hidden" viewBox="0 0 100 150">
+                          <defs>
+                            <clipPath id="design-preview-capsule-clip">
+                              <path d="M 50,6 L 92,50 L 92,100 L 50,144 L 8,100 L 8,50 Z" />
+                            </clipPath>
+                          </defs>
+                          <g clipPath="url(#design-preview-capsule-clip)">
+                            <rect width="100" height="150" fill="#171717" />
+                            <image
+                              href={activePortraitUrl}
+                              xlinkHref={activePortraitUrl}
+                              width="100"
+                              height="150"
+                              preserveAspectRatio="xMidYMid meet"
+                              style={{
+                                transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
+                                transformOrigin: '50% 50%',
+                                transformBox: 'fill-box',
+                              }}
+                            />
+                          </g>
+                          <path
+                            d="M 50,6 L 92,50 L 92,100 L 50,144 L 8,100 L 8,50 Z"
+                            fill="none"
+                            stroke="#f59e0b"
+                            strokeWidth="1.5"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </div>
+                    ) : (
+                      <img
+                        src={activePortraitUrl}
+                        alt="Framed preview"
+                        style={{
+                          transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
+                          transformOrigin: 'center center',
+                        }}
+                        className="w-full h-full object-contain object-center transition-transform duration-150"
+                      />
+                    )}
+                  </div>
+                </div>
+
                 {/* Quick Frame Shape Switcher & Zoom Controls Header */}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className={`text-xs font-bold font-khmer ${theme === 'light' ? 'text-amber-950' : 'text-amber-200'}`}>

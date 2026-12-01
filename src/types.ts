@@ -112,6 +112,7 @@ export interface TemplateConfig {
   event_location: string;
   galleryPhotos?: string[];
   gallery_photo_captions?: string[];
+  gallery_photo_transforms?: GalleryPhotoTransform[];
   gallery_layout_style?: 'bento' | 'grid' | 'alternating' | 'carousel' | 'masonry' | 'polaroid-grid' | 'circular' | 'filmstrip' | 'luxury-gold' | 'magazine-vibe' | 'heart-mosaic' | 'parallax-scroll';
   photo_gallary: {
     photo1: string;
@@ -171,3 +172,11 @@ export interface WishMessage {
   createdAt: string;
   likes: number;
 }
+
+export interface GalleryPhotoTransform {
+  zoom?: number;
+  offsetX?: number;
+  offsetY?: number;
+  fit?: 'cover' | 'contain';
+}
+

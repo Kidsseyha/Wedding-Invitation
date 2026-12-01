@@ -3347,12 +3347,13 @@ export default function App() {
                             </clipPath>
                           </defs>
                           <g clipPath="url(#wedding-heart-clip-direct)">
+                            <rect width="100" height="100" fill="#171717" />
                             <image
                               href={resolvedHeroPortrait}
                               xlinkHref={resolvedHeroPortrait}
                               width="100"
                               height="100"
-                              preserveAspectRatio="xMidYMid slice"
+                              preserveAspectRatio="xMidYMid meet"
                               style={{
                                 transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
                                 transformOrigin: '50% 50%',
@@ -3379,12 +3380,13 @@ export default function App() {
                             </clipPath>
                           </defs>
                           <g clipPath="url(#wedding-oval-clip-direct)">
+                            <rect width="100" height="134" fill="#171717" />
                             <image
                               href={resolvedHeroPortrait}
                               xlinkHref={resolvedHeroPortrait}
                               width="100"
                               height="134"
-                              preserveAspectRatio="xMidYMid slice"
+                              preserveAspectRatio="xMidYMid meet"
                               style={{
                                 transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
                                 transformOrigin: '50% 50%',
@@ -3413,12 +3415,13 @@ export default function App() {
                             </clipPath>
                           </defs>
                           <g clipPath="url(#wedding-capsule-clip-direct)">
+                            <rect width="100" height="150" fill="#171717" />
                             <image
                               href={resolvedHeroPortrait}
                               xlinkHref={resolvedHeroPortrait}
                               width="100"
                               height="150"
-                              preserveAspectRatio="xMidYMid slice"
+                              preserveAspectRatio="xMidYMid meet"
                               style={{
                                 transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
                                 transformOrigin: '50% 50%',
@@ -3453,7 +3456,7 @@ export default function App() {
                             transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
                             transformOrigin: 'center center',
                           }}
-                          className="w-full h-full object-cover object-center transition-transform duration-300"
+                          className="w-full h-full object-contain object-center transition-transform duration-300"
                         />
                         {/* Soft bottom edge glow */}
                         <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/30 to-transparent pointer-events-none" />
@@ -3962,6 +3965,27 @@ export default function App() {
             eventType={event.eventType}
             defaultLayoutStyle={config.gallery_layout_style}
             gallery_photo_captions={config.gallery_photo_captions}
+            gallery_photo_transforms={config.gallery_photo_transforms}
+            onUpdatePhotoTransform={
+              !isViewer
+                ? (idx, transform) => {
+                    const currentTransforms = [...(config.gallery_photo_transforms || [])];
+                    while (currentTransforms.length <= idx) {
+                      currentTransforms.push({ zoom: 1, offsetX: 0, offsetY: 0, fit: 'cover' });
+                    }
+                    currentTransforms[idx] = transform;
+                    const updatedEvent: WeddingEvent = {
+                      ...event,
+                      updatedAt: new Date().toISOString(),
+                      config: {
+                        ...config,
+                        gallery_photo_transforms: currentTransforms,
+                      },
+                    };
+                    handleSaveEvent(updatedEvent, false);
+                  }
+                : undefined
+            }
           />
         </div>
 

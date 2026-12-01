@@ -284,8 +284,8 @@ async function prepareFirestorePayload(
     if (safeEvent.config && typeof safeEvent.config.image === 'string' && safeEvent.config.image.startsWith('data:image/')) {
       delete safeEvent.config.image;
     }
-    if (!shouldSkipImageRecompression(safeEvent.image, 110_000)) {
-      safeEvent.image = await downsampleBase64Image(safeEvent.image, 760, 960, 0.7);
+    if (!shouldSkipImageRecompression(safeEvent.image, 750_000)) {
+      safeEvent.image = await downsampleBase64Image(safeEvent.image, 1800, 1800, 0.9);
     }
   }
 
@@ -294,18 +294,27 @@ async function prepareFirestorePayload(
     safeEvent.config.galleryPhotos = safeEvent.config.galleryPhotos.filter(
       (p) => Boolean(p) && !(typeof p === 'string' && p.startsWith('data:video/') && p.length > 180_000)
     );
+    // Avoid duplicating 4x base64 strings in photo_gallary when galleryPhotos already holds them
+    if (safeEvent.config.photo_gallary && safeEvent.config.galleryPhotos.length > 0) {
+      const pg = safeEvent.config.photo_gallary;
+      (['photo1', 'photo2', 'photo3', 'photo4'] as const).forEach((k, i) => {
+        if (typeof pg[k] === 'string' && pg[k].startsWith('data:') && safeEvent.config!.galleryPhotos![i] === pg[k]) {
+          pg[k] = '';
+        }
+      });
+    }
   }
 
   // Fast path: check actual UTF-8 byte length (Khmer text is 3 bytes/char)
-  if (!needsFirestoreCompaction(getUtf8ByteLength(JSON.stringify(safeEvent)), 450_000)) {
+  if (!needsFirestoreCompaction(getUtf8ByteLength(JSON.stringify(safeEvent)), 850_000)) {
     return safeEvent;
   }
 
   // Pass 1: Parallel downsampling of oversized image fields
   const tasks: Promise<void>[] = [];
-  if (safeEvent.image && !shouldSkipImageRecompression(safeEvent.image)) {
+  if (safeEvent.image && !shouldSkipImageRecompression(safeEvent.image, 600_000)) {
     tasks.push(
-      downsampleBase64Image(safeEvent.image, 620, 760, 0.6).then((res) => {
+      downsampleBase64Image(safeEvent.image, 1400, 1400, 0.85).then((res) => {
         safeEvent.image = res;
       })
     );
@@ -346,8 +355,8 @@ async function prepareFirestorePayload(
       tasks.push(
         Promise.all(
           cfg.galleryPhotos.map((p) =>
-            typeof p === 'string' && !shouldSkipImageRecompression(p)
-              ? downsampleBase64Image(p, 520, 520, 0.55)
+            typeof p === 'string' && !shouldSkipImageRecompression(p, 220_000)
+              ? downsampleBase64Image(p, 1200, 1200, 0.85)
               : Promise.resolve(p)
           )
         ).then((photos) => {

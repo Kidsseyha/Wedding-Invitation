@@ -39,7 +39,7 @@ import {
   ChevronRight,
   MapPin,
 } from 'lucide-react';
-import { WeddingEvent, TimelineItem, Shift } from '../types';
+import { WeddingEvent, TimelineItem, Shift, GalleryPhotoTransform } from '../types';
 import { toKhmerNumber } from '../utils/khmerHelpers';
 import { EVENT_PRESETS, EventTypePreset } from '../data/eventTemplates';
 import ImageUploadInput from './ImageUploadInput';
@@ -631,6 +631,8 @@ export default function EventEditorModal({
       'cover_monogram_lang',
       'cover_monogram_groom',
       'cover_monogram_bride',
+      'gallery_photo_transforms',
+      'gallery_layout_style',
     ];
     if (autoSaveKeys.includes(key as string)) {
       await onSave(nextEvent, false);
@@ -670,29 +672,41 @@ export default function EventEditorModal({
     if (!newUrls || newUrls.length === 0) return;
     const validUrls = newUrls.filter(Boolean);
     if (validUrls.length === 0) return;
+    const prevLen = galleryPhotos.length;
     const updated = [...galleryPhotos, ...validUrls];
-    const newFormData = {
-      ...formData,
-      config: {
-        ...formData.config,
-        galleryPhotos: updated,
-        photo_gallary: {
-          photo1: updated[0] || '',
-          photo2: updated[1] || '',
-          photo3: updated[2] || '',
-          photo4: updated[3] || '',
-        },
+    const currentTransforms = [...(latestConfigRef.current.gallery_photo_transforms || [])];
+    while (currentTransforms.length < prevLen) {
+      currentTransforms.push({ zoom: 1, offsetX: 0, offsetY: 0, fit: 'contain' });
+    }
+    for (let i = 0; i < validUrls.length; i++) {
+      currentTransforms.push({ zoom: 1, offsetX: 0, offsetY: 0, fit: 'contain' });
+    }
+    const newConfig = {
+      ...latestConfigRef.current,
+      galleryPhotos: updated,
+      gallery_photo_transforms: currentTransforms,
+      photo_gallary: {
+        photo1: updated[0] || '',
+        photo2: updated[1] || '',
+        photo3: updated[2] || '',
+        photo4: updated[3] || '',
       },
     };
+    latestConfigRef.current = newConfig;
+
+    const updatedTimestamp = new Date().toISOString();
+    const newFormData: WeddingEvent = {
+      ...latestFormDataRef.current,
+      config: newConfig,
+      eventType: currentTemplateType,
+      updatedAt: updatedTimestamp,
+    };
+    latestFormDataRef.current = newFormData;
 
     setFormData(newFormData);
 
     // Automatic save
-    await onSave({
-      ...newFormData,
-      eventType: currentTemplateType,
-      updatedAt: new Date().toISOString(),
-    }, false);
+    await onSave(newFormData, false);
   };
 
   const handleAddGalleryPhoto = async (newUrlOrUrls: string | string[]) => {
@@ -706,56 +720,101 @@ export default function EventEditorModal({
 
   const handleRemoveGalleryPhoto = async (indexToRemove: number) => {
     const updated = galleryPhotos.filter((_, idx) => idx !== indexToRemove);
-    const updatedCaptions = (formData.config.gallery_photo_captions || []).filter((_, idx) => idx !== indexToRemove);
-    const newFormData = {
-      ...formData,
-      config: {
-        ...formData.config,
-        galleryPhotos: updated,
-        gallery_photo_captions: updatedCaptions,
-        photo_gallary: {
-          photo1: updated[0] || '',
-          photo2: updated[1] || '',
-          photo3: updated[2] || '',
-          photo4: updated[3] || '',
-        },
+    const updatedCaptions = (latestConfigRef.current.gallery_photo_captions || []).filter((_, idx) => idx !== indexToRemove);
+    const updatedTransforms = (latestConfigRef.current.gallery_photo_transforms || []).filter((_, idx) => idx !== indexToRemove);
+    const newConfig = {
+      ...latestConfigRef.current,
+      galleryPhotos: updated,
+      gallery_photo_captions: updatedCaptions,
+      gallery_photo_transforms: updatedTransforms,
+      photo_gallary: {
+        photo1: updated[0] || '',
+        photo2: updated[1] || '',
+        photo3: updated[2] || '',
+        photo4: updated[3] || '',
       },
     };
+    latestConfigRef.current = newConfig;
+
+    const updatedTimestamp = new Date().toISOString();
+    const newFormData: WeddingEvent = {
+      ...latestFormDataRef.current,
+      config: newConfig,
+      eventType: currentTemplateType,
+      updatedAt: updatedTimestamp,
+    };
+    latestFormDataRef.current = newFormData;
 
     setFormData(newFormData);
 
     // Automatic save
-    await onSave({
-      ...newFormData,
-      eventType: currentTemplateType,
-      updatedAt: new Date().toISOString(),
-    }, false);
+    await onSave(newFormData, false);
   };
 
   const handleUpdateGalleryPhoto = async (indexToUpdate: number, newUrl: string) => {
     const updated = galleryPhotos.map((item, idx) => (idx === indexToUpdate ? newUrl : item));
-    const newFormData = {
-      ...formData,
-      config: {
-        ...formData.config,
-        galleryPhotos: updated,
-        photo_gallary: {
-          photo1: updated[0] || '',
-          photo2: updated[1] || '',
-          photo3: updated[2] || '',
-          photo4: updated[3] || '',
-        },
+    const currentTransforms = [...(latestConfigRef.current.gallery_photo_transforms || [])];
+    while (currentTransforms.length <= indexToUpdate) {
+      currentTransforms.push({ zoom: 1, offsetX: 0, offsetY: 0, fit: 'contain' });
+    }
+    currentTransforms[indexToUpdate] = { zoom: 1, offsetX: 0, offsetY: 0, fit: 'contain' };
+    const newConfig = {
+      ...latestConfigRef.current,
+      galleryPhotos: updated,
+      gallery_photo_transforms: currentTransforms,
+      photo_gallary: {
+        photo1: updated[0] || '',
+        photo2: updated[1] || '',
+        photo3: updated[2] || '',
+        photo4: updated[3] || '',
       },
     };
+    latestConfigRef.current = newConfig;
+
+    const updatedTimestamp = new Date().toISOString();
+    const newFormData: WeddingEvent = {
+      ...latestFormDataRef.current,
+      config: newConfig,
+      eventType: currentTemplateType,
+      updatedAt: updatedTimestamp,
+    };
+    latestFormDataRef.current = newFormData;
 
     setFormData(newFormData);
     
     // Automatic save
-    await onSave({
-        ...newFormData,
-        eventType: currentTemplateType,
-        updatedAt: new Date().toISOString(),
-    }, false);
+    await onSave(newFormData, false);
+  };
+
+  const handleUpdateGalleryPhotoTransform = async (indexToUpdate: number, transform: GalleryPhotoTransform) => {
+    const currentTransforms = [...(latestConfigRef.current.gallery_photo_transforms || [])];
+    while (currentTransforms.length <= indexToUpdate) {
+      currentTransforms.push({ zoom: 1, offsetX: 0, offsetY: 0, fit: 'cover' });
+    }
+    currentTransforms[indexToUpdate] = transform;
+
+    const newConfig = {
+      ...latestConfigRef.current,
+      gallery_photo_transforms: currentTransforms,
+    };
+    latestConfigRef.current = newConfig;
+
+    const updatedTimestamp = new Date().toISOString();
+    const nextEvent: WeddingEvent = {
+      ...latestFormDataRef.current,
+      config: newConfig,
+      eventType: currentTemplateType,
+      updatedAt: updatedTimestamp,
+    };
+    latestFormDataRef.current = nextEvent;
+
+    setFormData((prev) => ({
+      ...prev,
+      config: newConfig,
+      updatedAt: updatedTimestamp,
+    }));
+
+    await onSave(nextEvent, false);
   };
 
   const handleUpdateGalleryPhotoCaption = async (indexToUpdate: number, newCaption: string) => {
@@ -2571,64 +2630,297 @@ export default function EventEditorModal({
 
                     {/* Gallery Items Grid - Editable Previews */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {galleryPhotos.map((photoUrl, idx) => (
-                        <div
-                          key={`gallery-item-${idx}`}
-                          className={`relative p-3 rounded-2xl border ${
-                            theme === 'light'
-                              ? 'bg-amber-100/30 border-amber-300/80 shadow-sm'
-                              : 'bg-black/40 border-amber-500/30 shadow-md'
-                          } space-y-2.5`}
-                        >
-                          <div className="flex items-center justify-between px-1">
-                            <span className="text-xs font-mono font-bold text-amber-400 bg-black/70 px-2.5 py-0.5 rounded-md border border-amber-400/30">
-                              #{idx + 1}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveGalleryPhoto(idx)}
-                              className="px-2.5 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-khmer font-bold flex items-center gap-1 shadow transition-transform active:scale-95 cursor-pointer"
-                              title={`លុប #${idx + 1}`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                              <span>លុប</span>
-                            </button>
-                          </div>
+                      {galleryPhotos.map((photoUrl, idx) => {
+                        const rawT = (formData.config.gallery_photo_transforms || [])[idx];
+                        const itemZoom = typeof rawT?.zoom === 'number' && !Number.isNaN(rawT.zoom) ? rawT.zoom : 1;
+                        const itemOffsetX = typeof rawT?.offsetX === 'number' && !Number.isNaN(rawT.offsetX) ? rawT.offsetX : 0;
+                        const itemOffsetY = typeof rawT?.offsetY === 'number' && !Number.isNaN(rawT.offsetY) ? rawT.offsetY : 0;
+                        const itemFit: 'cover' | 'contain' =
+                          rawT?.fit === 'cover'
+                            ? 'cover'
+                            : rawT?.fit === 'contain' || (typeof photoUrl === 'string' && photoUrl.startsWith('data:image/'))
+                            ? 'contain'
+                            : 'cover';
+                        const activeLayout = formData.config.gallery_layout_style || 'bento';
+                        const isBentoBig = Math.floor(idx / 2) % 2 === 0 ? idx % 2 === 0 : idx % 2 !== 0;
+                        const frameAspectClass =
+                          activeLayout === 'bento'
+                            ? isBentoBig
+                              ? 'aspect-[8/5]'
+                              : 'aspect-[4/5]'
+                            : activeLayout === 'grid' || activeLayout === 'polaroid-grid' || activeLayout === 'heart-mosaic'
+                            ? 'aspect-square'
+                            : activeLayout === 'circular' || activeLayout === 'carousel' || activeLayout === 'luxury-gold'
+                            ? 'aspect-[3/4]'
+                            : 'aspect-[4/3]';
+                        const frameBadgeLabel =
+                          activeLayout === 'bento'
+                            ? isBentoBig
+                              ? 'ស៊ុមផ្តេក 8:5'
+                              : 'ស៊ុមបញ្ឈរ 4:5'
+                            : activeLayout === 'grid'
+                            ? 'ស៊ុមការ៉េ 1:1'
+                            : undefined;
+                        const clampZoom = (z: number) => Math.round(Math.min(3, Math.max(0.5, z)) * 100) / 100;
 
-                          <ImageUploadInput
-                            label={`រូបភាព ឬវីដេអូទី #${idx + 1}`}
-                            value={photoUrl}
-                            onChange={newUrl => {
-                              if (!newUrl) {
-                                handleRemoveGalleryPhoto(idx);
-                              } else {
-                                handleUpdateGalleryPhoto(idx, newUrl);
-                              }
-                            }}
-                            aspectRatio="aspect-[4/5]"
-                            helpText="ចុចប្តូររូប/វីដេអូ ឬទាញឯកសារថ្មីមកដាក់ជំនួស"
-                            theme={theme}
-                            allowVideo={true}
-                          />
+                        return (
+                          <div
+                            key={`gallery-item-${idx}`}
+                            className={`relative p-3 rounded-2xl border ${
+                              theme === 'light'
+                                ? 'bg-amber-100/30 border-amber-300/80 shadow-sm'
+                                : 'bg-black/40 border-amber-500/30 shadow-md'
+                            } space-y-2.5`}
+                          >
+                            <div className="flex items-center justify-between px-1">
+                              <span className="text-xs font-mono font-bold text-amber-400 bg-black/70 px-2.5 py-0.5 rounded-md border border-amber-400/30">
+                                #{idx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveGalleryPhoto(idx)}
+                                className="px-2.5 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-khmer font-bold flex items-center gap-1 shadow transition-transform active:scale-95 cursor-pointer"
+                                title={`លុប #${idx + 1}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>លុប</span>
+                              </button>
+                            </div>
 
-                          <div className="space-y-1">
-                            <label className={`text-[11px] font-bold font-khmer ${theme === 'light' ? 'text-amber-950' : 'text-amber-200'}`}>
-                              ចំណងជើងរូបភាព/វីដេអូទី #{idx + 1} (Caption)
-                            </label>
-                            <input
-                              type="text"
-                              value={(formData.config.gallery_photo_captions || [])[idx] || ''}
-                              onChange={e => handleUpdateGalleryPhotoCaption(idx, e.target.value)}
-                              placeholder={`ឧទាហរណ៍៖ រូបភាព/វីដេអូអនុស្សាវរីយ៍ទី ${idx + 1}`}
-                              className={`w-full px-3 py-2 text-xs font-khmer rounded-lg border transition-all duration-300 focus:outline-none focus:ring-1 ${
-                                theme === 'light'
-                                  ? 'bg-white border-amber-200 text-neutral-800 focus:border-amber-400 focus:ring-amber-400 shadow-sm'
-                                  : 'bg-neutral-950 border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-amber-500'
-                              }`}
+                            <ImageUploadInput
+                              label={`រូបភាព ឬវីដេអូទី #${idx + 1}`}
+                              value={photoUrl}
+                              onChange={newUrl => {
+                                if (!newUrl) {
+                                  handleRemoveGalleryPhoto(idx);
+                                } else {
+                                  handleUpdateGalleryPhoto(idx, newUrl);
+                                }
+                              }}
+                              aspectRatio={frameAspectClass}
+                              mediaFit={itemFit}
+                              mediaStyle={{
+                                transform: `translate(${itemOffsetX}%, ${itemOffsetY}%) scale(${itemZoom})`,
+                                transformOrigin: 'center center',
+                              }}
+                              frameBadge={frameBadgeLabel}
+                              helpText="ចុចប្តូររូប/វីដេអូ ឬប្រើឧបករណ៍ខាងក្រោមដើម្បីពង្រីក/បង្រួមលើរូបផ្ទាល់"
+                              theme={theme}
+                              allowVideo={true}
                             />
+
+                            <div className="space-y-1">
+                              <label className={`text-[11px] font-bold font-khmer ${theme === 'light' ? 'text-amber-950' : 'text-amber-200'}`}>
+                                ចំណងជើងរូបភាព/វីដេអូទី #{idx + 1} (Caption)
+                              </label>
+                              <input
+                                type="text"
+                                value={(formData.config.gallery_photo_captions || [])[idx] || ''}
+                                onChange={e => handleUpdateGalleryPhotoCaption(idx, e.target.value)}
+                                placeholder={`ឧទាហរណ៍៖ រូបភាព/វីដេអូអនុស្សាវរីយ៍ទី ${idx + 1}`}
+                                className={`w-full px-3 py-2 text-xs font-khmer rounded-lg border transition-all duration-300 focus:outline-none focus:ring-1 ${
+                                  theme === 'light'
+                                    ? 'bg-white border-amber-200 text-neutral-800 focus:border-amber-400 focus:ring-amber-400 shadow-sm'
+                                    : 'bg-neutral-950 border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-amber-500'
+                                }`}
+                              />
+                            </div>
+
+                            {/* Per-Frame Fit, Zoom & Position Controls (Directly controls the real picture above & on invitation) */}
+                            <div className={`p-2.5 rounded-xl border space-y-2 ${
+                              theme === 'light'
+                                ? 'bg-white/90 border-amber-200'
+                                : 'bg-neutral-950/80 border-amber-500/20'
+                            }`}>
+                              <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                <span className={`text-[11px] font-khmer font-bold flex items-center gap-1 ${
+                                  theme === 'light' ? 'text-amber-950' : 'text-amber-300'
+                                }`}>
+                                  <Sliders className="w-3 h-3 text-amber-500" />
+                                  <span>ពង្រីក / បង្រួម និងតម្រឹមរូបទី #{idx + 1} (Zoom &amp; Fit)</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateGalleryPhotoTransform(idx, {
+                                      zoom: 1,
+                                      offsetX: 0,
+                                      offsetY: 0,
+                                      fit: 'cover',
+                                    })
+                                  }
+                                  className={`text-[10px] font-khmer font-bold px-2 py-0.5 rounded-md border flex items-center gap-1 cursor-pointer ${
+                                    theme === 'light'
+                                      ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-300'
+                                      : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/30'
+                                  }`}
+                                >
+                                  <RefreshCw className="w-2.5 h-2.5" />
+                                  <span>ដើមវិញ</span>
+                                </button>
+                              </div>
+
+                              {/* Fit Mode Buttons */}
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateGalleryPhotoTransform(idx, {
+                                      zoom: itemZoom,
+                                      offsetX: itemOffsetX,
+                                      offsetY: itemOffsetY,
+                                      fit: 'cover',
+                                    })
+                                  }
+                                  className={`px-2 py-1.5 rounded-lg border text-[10px] font-khmer font-bold transition-all cursor-pointer ${
+                                    itemFit === 'cover'
+                                      ? 'bg-amber-400 text-amber-950 border-amber-300 shadow-sm'
+                                      : theme === 'light'
+                                      ? 'bg-amber-50 text-neutral-700 border-amber-200'
+                                      : 'bg-neutral-900 text-neutral-300 border-neutral-800'
+                                  }`}
+                                >
+                                  ពេញស៊ុម (Fill Frame)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateGalleryPhotoTransform(idx, {
+                                      zoom: itemZoom,
+                                      offsetX: itemOffsetX,
+                                      offsetY: itemOffsetY,
+                                      fit: 'contain',
+                                    })
+                                  }
+                                  className={`px-2 py-1.5 rounded-lg border text-[10px] font-khmer font-bold transition-all cursor-pointer ${
+                                    itemFit === 'contain'
+                                      ? 'bg-amber-400 text-amber-950 border-amber-300 shadow-sm'
+                                      : theme === 'light'
+                                      ? 'bg-amber-50 text-neutral-700 border-amber-200'
+                                      : 'bg-neutral-900 text-neutral-300 border-neutral-800'
+                                  }`}
+                                >
+                                  រូបពេញទំហំដើម (Fit Full)
+                                </button>
+                              </div>
+
+                              {/* Zoom Slider with - / + buttons */}
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between text-[10px] font-khmer">
+                                  <span className={theme === 'light' ? 'text-neutral-700' : 'text-neutral-300'}>
+                                    ពង្រីក / បង្រួម (Zoom In / Out):
+                                  </span>
+                                  <span className="font-mono font-bold text-amber-500">
+                                    {Math.round(itemZoom * 100)}%
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateGalleryPhotoTransform(idx, {
+                                        zoom: clampZoom(itemZoom - 0.1),
+                                        offsetX: itemOffsetX,
+                                        offsetY: itemOffsetY,
+                                        fit: itemFit,
+                                      })
+                                    }
+                                    className={`px-2 py-0.5 rounded border text-xs font-bold cursor-pointer ${
+                                      theme === 'light'
+                                        ? 'bg-amber-50 border-amber-300 text-amber-950 hover:bg-amber-100'
+                                        : 'bg-neutral-900 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
+                                    }`}
+                                  >
+                                    −
+                                  </button>
+                                  <input
+                                    type="range"
+                                    min={0.5}
+                                    max={3}
+                                    step={0.02}
+                                    value={itemZoom}
+                                    onChange={(e) =>
+                                      handleUpdateGalleryPhotoTransform(idx, {
+                                        zoom: parseFloat(e.target.value),
+                                        offsetX: itemOffsetX,
+                                        offsetY: itemOffsetY,
+                                        fit: itemFit,
+                                      })
+                                    }
+                                    className="flex-1 accent-amber-400 cursor-pointer"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateGalleryPhotoTransform(idx, {
+                                        zoom: clampZoom(itemZoom + 0.1),
+                                        offsetX: itemOffsetX,
+                                        offsetY: itemOffsetY,
+                                        fit: itemFit,
+                                      })
+                                    }
+                                    className={`px-2 py-0.5 rounded border text-xs font-bold cursor-pointer ${
+                                      theme === 'light'
+                                        ? 'bg-amber-50 border-amber-300 text-amber-950 hover:bg-amber-100'
+                                        : 'bg-neutral-900 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
+                                    }`}
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Offset X & Y Sliders */}
+                              <div className="grid grid-cols-2 gap-2">
+                                <div className="space-y-0.5">
+                                  <div className="flex items-center justify-between text-[10px] font-khmer">
+                                    <span className={theme === 'light' ? 'text-neutral-700' : 'text-neutral-300'}>ឆ្វេង/ស្តាំ:</span>
+                                    <span className="font-mono text-amber-500">{Math.round(itemOffsetX)}%</span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min={-50}
+                                    max={50}
+                                    step={1}
+                                    value={itemOffsetX}
+                                    onChange={(e) =>
+                                      handleUpdateGalleryPhotoTransform(idx, {
+                                        zoom: itemZoom,
+                                        offsetX: parseFloat(e.target.value),
+                                        offsetY: itemOffsetY,
+                                        fit: itemFit,
+                                      })
+                                    }
+                                    className="w-full accent-amber-400 cursor-pointer"
+                                  />
+                                </div>
+                                <div className="space-y-0.5">
+                                  <div className="flex items-center justify-between text-[10px] font-khmer">
+                                    <span className={theme === 'light' ? 'text-neutral-700' : 'text-neutral-300'}>លើ/ក្រោម:</span>
+                                    <span className="font-mono text-amber-500">{Math.round(itemOffsetY)}%</span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min={-50}
+                                    max={50}
+                                    step={1}
+                                    value={itemOffsetY}
+                                    onChange={(e) =>
+                                      handleUpdateGalleryPhotoTransform(idx, {
+                                        zoom: itemZoom,
+                                        offsetX: itemOffsetX,
+                                        offsetY: parseFloat(e.target.value),
+                                        fit: itemFit,
+                                      })
+                                    }
+                                    className="w-full accent-amber-400 cursor-pointer"
+                                  />
+                                </div>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
                     {/* Add New Picture Section */}

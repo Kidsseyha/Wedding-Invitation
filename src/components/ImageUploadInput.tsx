@@ -14,11 +14,63 @@ interface ImageUploadInputProps {
   helpText?: string;
   theme?: ThemeMode;
   allowVideo?: boolean;
+  mediaStyle?: React.CSSProperties;
+  mediaFit?: 'cover' | 'contain';
+  frameBadge?: string;
+  preserveOriginalQuality?: boolean;
 }
 
-// Compress image via canvas to prevent database quota and size errors
+// Compress image via canvas or preserve original file quality & resolution
 function compressImage(file: File, maxWidth = 800, maxHeight = 800, quality = 0.68): Promise<string> {
   return compressImageFile(file, { maxWidth, maxHeight, quality });
+}
+
+function readOriginalOrHighResImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawDataUrl) {
+        reject(new Error('Failed to read image file'));
+        return;
+      }
+      // Keep 100% original file bytes when <= 550KB so Firestore 1MB doc limit is respected
+      if (file.size <= 550 * 1024) {
+        resolve(rawDataUrl);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const naturalW = img.naturalWidth || img.width;
+        const naturalH = img.naturalHeight || img.height;
+        const maxDim = 1800;
+        let targetW = naturalW;
+        let targetH = naturalH;
+        if (targetW > maxDim || targetH > maxDim) {
+          const ratio = Math.min(maxDim / targetW, maxDim / targetH);
+          targetW = Math.round(targetW * ratio);
+          targetH = Math.round(targetH * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const mimeType = file.type === 'image/png' && file.size <= 800 * 1024 ? 'image/png' : 'image/jpeg';
+        resolve(canvas.toDataURL(mimeType, 0.9));
+      };
+      img.onerror = () => resolve(rawDataUrl);
+      img.src = rawDataUrl;
+    };
+    reader.onerror = (err) => reject(err);
+    reader.readAsDataURL(file);
+  });
 }
 
 export default function ImageUploadInput({
@@ -31,6 +83,10 @@ export default function ImageUploadInput({
   helpText,
   theme = 'dark',
   allowVideo = true,
+  mediaStyle,
+  mediaFit = 'cover',
+  frameBadge,
+  preserveOriginalQuality = true,
 }: ImageUploadInputProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [inputMode, setInputMode] = useState<'upload' | 'url'>('upload');
@@ -38,6 +94,7 @@ export default function ImageUploadInput({
   const [isProcessing, setIsProcessing] = useState(false);
   const [processStatus, setProcessStatus] = useState<string>('');
   const [processProgress, setProcessProgress] = useState<number>(0);
+  const [naturalDimensions, setNaturalDimensions] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const isVideo = isVideoMedia(value);
@@ -108,6 +165,9 @@ export default function ImageUploadInput({
             fps: 24,
           });
           results.push(compressedVideoUrl);
+        } else if (preserveOriginalQuality) {
+          const dataUrl = await readOriginalOrHighResImage(file);
+          results.push(dataUrl);
         } else {
           const isSquare = aspectRatio === 'aspect-square';
           const dataUrl = await compressImage(
@@ -170,6 +230,10 @@ export default function ImageUploadInput({
           },
         });
         onChange(compressedVideoUrl);
+      } else if (preserveOriginalQuality) {
+        setProcessStatus('កំពុងរក្សាទុករូបភាពដើម & ទំហំដើម...');
+        const dataUrl = await readOriginalOrHighResImage(file);
+        onChange(dataUrl);
       } else {
         setProcessStatus('កំពុងដំណើរការរូបភាព...');
         const isSquare = aspectRatio === 'aspect-square';
@@ -260,7 +324,7 @@ export default function ImageUploadInput({
         <div className={`relative rounded-xl overflow-hidden border ${
           theme === 'light' ? 'border-amber-300/80 bg-amber-50/50 shadow-sm' : 'border-amber-500/40 bg-black/60'
         } group`}>
-          <div className={`${aspectRatio} w-full flex items-center justify-center ${theme === 'light' ? 'bg-amber-100/40' : 'bg-black/40'} overflow-hidden relative`}>
+          <div className={`${aspectRatio} w-full flex items-center justify-center bg-neutral-950 overflow-hidden relative`}>
             {isVideo ? (
               <video
                 src={value}
@@ -268,14 +332,35 @@ export default function ImageUploadInput({
                 loop
                 muted
                 playsInline
-                className="w-full h-full object-cover"
+                style={mediaStyle}
+                className={`w-full h-full ${mediaFit === 'contain' ? 'object-contain' : 'object-cover'} object-center transition-transform duration-150`}
               />
             ) : (
               <img
                 src={value}
                 alt="Preview"
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                onLoad={(e) => {
+                  const w = e.currentTarget.naturalWidth;
+                  const h = e.currentTarget.naturalHeight;
+                  if (w > 0 && h > 0) {
+                    setNaturalDimensions(`${w} × ${h}px`);
+                  }
+                }}
+                style={mediaStyle}
+                className={`w-full h-full ${mediaFit === 'contain' ? 'object-contain' : 'object-cover'} object-center transition-transform duration-150`}
               />
+            )}
+
+            {!isVideo && naturalDimensions && (
+              <div className="absolute bottom-2 left-2 z-10 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-sm border border-emerald-400/40 text-[10px] font-mono font-bold text-emerald-300 pointer-events-none">
+                ទំហំដើម {naturalDimensions}
+              </div>
+            )}
+
+            {frameBadge && (
+              <div className="absolute bottom-2 right-2 z-10 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-sm border border-amber-400/40 text-[10px] font-khmer font-bold text-amber-300 pointer-events-none">
+                {frameBadge}
+              </div>
             )}
 
             {/* Video Badge if media is video */}

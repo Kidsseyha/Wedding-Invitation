@@ -23,15 +23,20 @@ interface CoverInfoEditorProps {
   onSave?: () => void;
 }
 
-function compressCoverImage(file: File, maxDimension = 1200, quality = 0.78): Promise<string> {
+function compressCoverImage(file: File, maxDimension = 2048, quality = 0.92): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (event) => {
+      const rawDataUrl = event.target?.result as string;
+      if (file.size <= 650 * 1024 && rawDataUrl) {
+        resolve(rawDataUrl);
+        return;
+      }
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
         if (width > height) {
           if (width > maxDimension) {
             height = Math.round((height * maxDimension) / width);
@@ -45,16 +50,17 @@ function compressCoverImage(file: File, maxDimension = 1200, quality = 0.78): Pr
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(event.target?.result as string);
+          resolve(rawDataUrl);
           return;
         }
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, width, height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
+        const mimeType = file.type === 'image/png' && file.size <= 900 * 1024 ? 'image/png' : 'image/jpeg';
+        resolve(canvas.toDataURL(mimeType, quality));
       };
-      img.onerror = (err) => reject(err);
-      img.src = event.target?.result as string;
+      img.onerror = () => resolve(rawDataUrl);
+      img.src = rawDataUrl;
     };
     reader.onerror = (err) => reject(err);
     reader.readAsDataURL(file);
