@@ -82,6 +82,7 @@ import {
 import TheapKhmerTemplate15Cover from './TheapKhmerTemplate15Cover';
 import KhmerNatureHousewarmingCover, { khmerNatureBg } from './KhmerNatureHousewarmingCover';
 import KhmerStoryAnniversaryCover, { khmerAnnivSilkBg } from './KhmerStoryAnniversaryCover';
+import { getFirstNameInitial, resolveMonogramFontFamily } from '../utils/monogramHelpers';
 
 interface EnvelopeModalProps {
   isOpen: boolean;
@@ -328,6 +329,29 @@ export default function EnvelopeModal({
   const nameLower = (name || '').toLowerCase();
   const resolvedGuestFontFamily = resolveKhmerFontFamily(guestNameFontFamily) || guestNameFontFamily;
   const resolvedMonogramFontFamily = coverMonogramFontFamily;
+  const effectiveMonogramLang = coverMonogramLang || language || 'kh';
+  const isKhmerMonogram = effectiveMonogramLang === 'kh';
+  const groomInit =
+    (coverMonogramGroom && coverMonogramGroom.trim()) ||
+    (isKhmerMonogram
+      ? getFirstNameInitial(groom, groomEn, 'ម')
+      : getFirstNameInitial(groomEn, groom, 'M'));
+  const brideInit =
+    (coverMonogramBride && coverMonogramBride.trim()) ||
+    (isKhmerMonogram
+      ? getFirstNameInitial(bride, brideEn, 'វ')
+      : getFirstNameInitial(brideEn, bride, 'V'));
+  const isLatinMonogram =
+    /^[A-Za-z0-9.\s]+$/.test(groomInit) && (Boolean(singlePerson) || /^[A-Za-z0-9.\s]+$/.test(brideInit));
+  const monogramFontFamily = resolveMonogramFontFamily(
+    effectiveMonogramLang,
+    resolvedMonogramFontFamily,
+    coverMonogramFontFamilyEn,
+    isLatinMonogram
+  );
+  const monogramColor =
+    coverMonogramColor || (theme === 'light' ? '#9c732d' : primaryColor || '#f5b80f');
+  const monogramSizePx = parseInt(coverMonogramFontSize || '34', 10) || 34;
 
   const isAnniversary = eventTypeLower === 'anniversary' || idLower.includes('anniversary') || templateIdLower.includes('anniversary') || nameLower.includes('ខួបអាពាហ៍ពិពាហ៍') || nameLower.includes('anniversary');
   const isBirthday = !isAnniversary && (eventTypeLower === 'birthday' || idLower.includes('birthday') || templateIdLower.includes('birthday') || nameLower.includes('ខួបកំណើត') || nameLower.includes('birthday'));
@@ -1636,33 +1660,78 @@ export default function EnvelopeModal({
 
                       <KhmerDividerKbach className="w-44 sm:w-64 h-5 my-1.5 sm:my-2" color={primaryColor} />
 
-                      {/* Main Couple Portrait Medallion */}
-                      {(() => {
-                        const engagementPortraitSrc =
-                          resolvedPortraitCandidate &&
-                          !resolvedPortraitCandidate.includes('free-background') &&
-                          !resolvedPortraitCandidate.includes('default')
-                            ? resolvedPortraitCandidate
-                            : '/assets/aistudio/image_6e49a03a.png';
-                        return (
-                          <div className="relative mt-1 mb-0.5 flex items-center justify-center">
-                            <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 shadow-[0_10px_28px_rgba(245,158,11,0.38)]">
-                              <div className="w-full h-full rounded-full overflow-hidden border border-white/80 bg-neutral-900">
-                                <img
-                                  src={engagementPortraitSrc}
-                                  alt={singlePerson ? groom : `${groom} & ${bride}`}
-                                  referrerPolicy="no-referrer"
-                                  onError={(e) => {
-                                    e.currentTarget.onerror = null;
-                                    e.currentTarget.src = '/assets/aistudio/image_6e49a03a.png';
-                                  }}
-                                  className="w-full h-full object-cover object-[50%_20%]"
-                                />
-                              </div>
+                      {/* Khmer Gold Frame with Groom & Bride Short Names (Monogram Initials) */}
+                      <motion.div
+                        animate={{ y: [0, -3, 0] }}
+                        transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
+                        className="relative mt-0.5 mb-0.5 flex items-center justify-center"
+                      >
+                        <div
+                          aria-label={
+                            singlePerson
+                              ? `${groom} monogram (${groomInit})`
+                              : `${groom} & ${bride} monogram (${groomInit} & ${brideInit})`
+                          }
+                          className="relative w-28 h-28 sm:w-36 sm:h-36 flex items-center justify-center"
+                        >
+                          <img
+                            src="/assets/template15/monogram-frame.webp"
+                            alt={`${groom} & ${bride} monogram frame`}
+                            draggable={false}
+                            className="w-full h-full object-contain select-none pointer-events-none drop-shadow-[0_4px_14px_rgba(245,184,15,0.38)]"
+                          />
+                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none px-5">
+                            <div className="flex items-baseline justify-center gap-1 sm:gap-1.5 leading-none max-w-full truncate">
+                              <span
+                                className="font-bold leading-none"
+                                style={{
+                                  fontFamily: monogramFontFamily,
+                                  fontSize: `${monogramSizePx}px`,
+                                  color: monogramColor,
+                                  textShadow:
+                                    theme === 'light'
+                                      ? '0 1px 2px rgba(255,255,255,0.92), 0 2px 6px rgba(156,115,45,0.28)'
+                                      : '0 2px 4px rgba(0,0,0,0.85), 0 0 10px rgba(245,184,15,0.35)',
+                                }}
+                              >
+                                {groomInit}
+                              </span>
+                              {!singlePerson && (
+                                <>
+                                  <span
+                                    className="font-semibold leading-none opacity-90"
+                                    style={{
+                                      fontFamily: monogramFontFamily,
+                                      fontSize: `${Math.max(14, Math.round(monogramSizePx * 0.56))}px`,
+                                      color: monogramColor,
+                                      textShadow:
+                                        theme === 'light'
+                                          ? '0 1px 1px rgba(255,255,255,0.9)'
+                                          : '0 2px 4px rgba(0,0,0,0.85)',
+                                    }}
+                                  >
+                                    &amp;
+                                  </span>
+                                  <span
+                                    className="font-bold leading-none"
+                                    style={{
+                                      fontFamily: monogramFontFamily,
+                                      fontSize: `${monogramSizePx}px`,
+                                      color: monogramColor,
+                                      textShadow:
+                                        theme === 'light'
+                                          ? '0 1px 2px rgba(255,255,255,0.92), 0 2px 6px rgba(156,115,45,0.28)'
+                                          : '0 2px 4px rgba(0,0,0,0.85), 0 0 10px rgba(245,184,15,0.35)',
+                                    }}
+                                  >
+                                    {brideInit}
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </div>
-                        );
-                      })()}
+                        </div>
+                      </motion.div>
                     </motion.div>
 
                     {/* Middle Section: Guest */}
