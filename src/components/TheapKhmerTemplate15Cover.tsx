@@ -130,7 +130,7 @@ export default function TheapKhmerTemplate15Cover({
 
   return (
     <div
-      className="relative isolate w-full h-full min-h-[540px] sm:min-h-[680px] md:min-h-[720px] flex flex-col justify-between items-center text-center overflow-hidden select-none px-3.5 sm:px-8 pt-16 sm:pt-28 pb-6 sm:pb-11"
+      className="relative isolate w-full h-full min-h-[480px] sm:min-h-[560px] md:min-h-[600px] lg:min-h-[min(650px,calc(100dvh-3.5rem))] flex flex-col justify-between items-center text-center overflow-hidden select-none px-3.5 sm:px-7 md:px-8 pt-14 sm:pt-20 md:pt-22 pb-5 sm:pb-8"
       style={{
         backgroundColor: '#fcfaf5',
         color: '#8f6c2e',

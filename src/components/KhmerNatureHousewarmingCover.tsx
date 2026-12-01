@@ -179,7 +179,7 @@ export default function KhmerNatureHousewarmingCover({
   return (
     <div
       data-housewarming-theme={theme}
-      className={`relative isolate w-full h-full min-h-[540px] sm:min-h-[680px] md:min-h-[730px] flex flex-col justify-between items-center text-center overflow-hidden rounded-[22px] sm:rounded-[28px] select-none px-3 sm:px-7 py-4 sm:py-6 ${
+      className={`relative isolate w-full h-full min-h-[480px] sm:min-h-[560px] md:min-h-[600px] lg:min-h-[min(650px,calc(100dvh-3.5rem))] flex flex-col justify-between items-center text-center overflow-hidden rounded-[22px] sm:rounded-[28px] select-none px-3 sm:px-7 py-4 sm:py-6 ${
         isLight ? 'bg-[#f8f5eb] text-[#103b2a]' : 'bg-[#071e16] text-[#fef8e8]'
       }`}
     >

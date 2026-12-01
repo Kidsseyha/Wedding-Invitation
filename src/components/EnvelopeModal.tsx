@@ -680,36 +680,30 @@ export default function EnvelopeModal({
                 ? 'justify-center'
                 : isCompactLandscapePhone
                 ? 'justify-start'
-                : 'justify-start sm:justify-center'
+                : 'justify-start lg:justify-center'
             } relative z-10 transition-all duration-300 ${
               isCompactLandscapePhone
-                ? 'pl-[max(env(safe-area-inset-left),0.75rem)] pr-[max(env(safe-area-inset-right),0.75rem)] pt-[max(calc(env(safe-area-inset-top)+60px),62px)] pb-[max(calc(env(safe-area-inset-bottom)+18px),20px)]'
-                : isHousewarming || isAnniversary
-                ? `px-2.5 sm:px-6 md:px-8 ${
-                    isAnniversary && isAdmin
-                      ? 'pt-[182px]'
-                      : isAdmin
-                      ? 'pt-[96px]'
-                      : 'pt-[max(calc(env(safe-area-inset-top)+82px),84px)] sm:pt-[92px]'
-                  } pb-[max(calc(env(safe-area-inset-bottom)+18px),20px)] sm:py-8 ${
+                ? 'pl-[max(env(safe-area-inset-left),0.75rem)] pr-[max(env(safe-area-inset-right),0.75rem)] pt-[max(calc(env(safe-area-inset-top)+60px),64px)] pb-[max(calc(env(safe-area-inset-bottom)+18px),20px)]'
+                : `px-3 sm:px-6 md:px-8 lg:px-10 ${
+                    isAdmin
+                      ? 'pt-[max(calc(env(safe-area-inset-top)+8.5rem),138px)] sm:pt-[144px] md:pt-[104px] lg:pt-6 xl:pt-8'
+                      : 'pt-[max(calc(env(safe-area-inset-top)+5.5rem),90px)] sm:pt-[96px] md:pt-12 lg:pt-6 xl:pt-8'
+                  } pb-[max(calc(env(safe-area-inset-bottom)+1.25rem),22px)] sm:pb-8 lg:py-6 xl:py-8 ${
                     isHousewarming
                       ? theme === 'light'
                         ? 'bg-[radial-gradient(circle_at_50%_40%,rgba(232,191,84,0.16),transparent_65%)]'
                         : 'bg-[radial-gradient(circle_at_50%_40%,rgba(16,185,129,0.14),transparent_68%)]'
-                      : theme === 'light'
-                      ? 'bg-[radial-gradient(circle_at_50%_40%,rgba(212,175,55,0.14),transparent_66%)]'
-                      : 'bg-[radial-gradient(circle_at_50%_40%,rgba(153,27,51,0.16),transparent_68%)]'
+                      : isAnniversary
+                      ? theme === 'light'
+                        ? 'bg-[radial-gradient(circle_at_50%_40%,rgba(212,175,55,0.14),transparent_66%)]'
+                        : 'bg-[radial-gradient(circle_at_50%_40%,rgba(153,27,51,0.16),transparent_68%)]'
+                      : ''
                   }`
-                : `px-2.5 sm:p-6 md:p-8 ${
-                    isAdmin
-                      ? 'pt-[88px] sm:pt-8'
-                      : 'pt-[max(calc(env(safe-area-inset-top)+82px),84px)] sm:pt-8'
-                  } pb-[max(calc(env(safe-area-inset-bottom)+18px),20px)] sm:py-8`
             }`}
           >
             {/* Screen Rotation Stage Wrapper */}
             <div
-              className="w-full flex items-center justify-center my-auto transition-all duration-300"
+              className="w-full max-w-[400px] sm:max-w-[440px] md:max-w-[480px] lg:max-w-[500px] xl:max-w-[520px] flex items-center justify-center mx-auto my-auto transition-all duration-300"
               style={rotationStageHeightPx ? { height: `${rotationStageHeightPx}px` } : undefined}
             >
               <motion.div
@@ -726,9 +720,7 @@ export default function EnvelopeModal({
                 className={`w-full ${
                   isCompactLandscapePhone && !isQuarterTurn
                     ? 'max-w-[540px]'
-                    : isBirthday
-                    ? 'max-w-[380px] sm:max-w-[395px] md:max-w-[425px]'
-                    : 'max-w-[calc(100%-0.25rem)] sm:max-w-md md:max-w-lg'
+                    : 'max-w-[400px] sm:max-w-[440px] md:max-w-[480px] lg:max-w-[500px] xl:max-w-[520px]'
                 } flex items-center justify-center will-change-transform`}
               >
             {/* Envelope Card Container */}
@@ -747,9 +739,7 @@ export default function EnvelopeModal({
               className={`relative w-full ${
                 isCompactLandscapePhone && !isQuarterTurn
                   ? 'max-w-[540px]'
-                  : isBirthday
-                  ? 'max-w-[380px] sm:max-w-[395px] md:max-w-[425px]'
-                  : 'max-w-[calc(100%-0.25rem)] sm:max-w-md md:max-w-lg'
+                  : 'max-w-[400px] sm:max-w-[440px] md:max-w-[480px] lg:max-w-[500px] xl:max-w-[520px]'
               } mx-auto my-auto rounded-[24px] sm:rounded-[32px] p-0.5 transition-shadow duration-500 ${
                 isBirthday
                   ? 'bg-gradient-to-b from-[#2dd4bf]/50 via-[#fde047]/35 to-[#0d9488]/60 shadow-[0_25px_60px_rgba(1,14,18,0.9),0_0_40px_rgba(45,212,191,0.2)]'
@@ -775,7 +765,7 @@ export default function EnvelopeModal({
                 className={`relative rounded-[22px] sm:rounded-[30px] overflow-hidden ${
                   isCompactLandscapePhone && !isQuarterTurn
                     ? 'min-h-[420px] sm:min-h-[480px]'
-                    : 'min-h-[500px] sm:min-h-[660px] md:min-h-[720px]'
+                    : 'min-h-[480px] sm:min-h-[560px] md:min-h-[600px] lg:min-h-[min(650px,calc(100dvh-3.5rem))]'
                 } flex flex-col justify-between items-center text-center border backdrop-blur-xl transition-all duration-300 ${
                   isBirthday
                     ? 'p-0 border-[#2dd4bf]/40 shadow-[0_20px_50px_rgba(1,14,18,0.85),inset_0_1px_3px_rgba(255,255,255,0.25)] bg-gradient-to-b from-[#051f26]/95 via-[#082d36]/90 to-[#021317]/98'
@@ -785,8 +775,8 @@ export default function EnvelopeModal({
                         : 'p-0 border-[#f4cb5c]/45 shadow-[0_20px_55px_rgba(2,14,10,0.8)] bg-[#071e16]')
                     : isEngagement
                     ? (theme === 'light'
-                        ? 'py-6 sm:py-9 md:py-10 px-3.5 sm:px-7 md:px-9 border-amber-400/60 shadow-[inset_0_1px_3px_rgba(255,255,255,0.75),0_16px_45px_rgba(180,83,9,0.2)] bg-[#fdf6ec]'
-                        : 'py-6 sm:py-9 md:py-10 px-3.5 sm:px-7 md:px-9 border-amber-300/50 shadow-[inset_0_1px_2px_rgba(255,255,255,0.18),0_22px_60px_rgba(0,0,0,0.75)] bg-[#140a0e]')
+                        ? 'py-5 sm:py-7 md:py-8 px-3.5 sm:px-7 md:px-8 border-amber-400/60 shadow-[inset_0_1px_3px_rgba(255,255,255,0.75),0_16px_45px_rgba(180,83,9,0.2)] bg-[#fdf6ec]'
+                        : 'py-5 sm:py-7 md:py-8 px-3.5 sm:px-7 md:px-8 border-amber-300/50 shadow-[inset_0_1px_2px_rgba(255,255,255,0.18),0_22px_60px_rgba(0,0,0,0.75)] bg-[#140a0e]')
                     : isAnniversary
                     ? (theme === 'light'
                         ? 'p-0 border-[#c9972c]/55 shadow-[0_18px_45px_rgba(115,19,37,0.18)] bg-[#fcf7eb]'
@@ -796,8 +786,8 @@ export default function EnvelopeModal({
                         ? 'p-0 border-[#d4af37]/60 shadow-[0_15px_45px_rgba(30,58,138,0.18)] bg-[#fbfcf9]'
                         : 'p-0 border-[#ad8b55]/30 shadow-[0_0_42px_rgba(91,76,54,0.14)] bg-[#faf7f2]')
                     : theme === 'light'
-                    ? 'py-6 sm:py-10 md:py-12 px-3.5 sm:px-8 md:px-10 border-amber-300/70 shadow-[inset_0_1px_3px_rgba(255,255,255,0.8),0_10px_35px_rgba(245,184,15,0.2)]'
-                    : 'py-6 sm:py-10 md:py-12 px-3.5 sm:px-8 md:px-10 border-amber-400/40 shadow-[inset_0_1px_2px_rgba(255,255,255,0.2),0_15px_45px_rgba(0,0,0,0.5)]'
+                    ? 'py-5 sm:py-8 md:py-9 px-3.5 sm:px-7 md:px-9 border-amber-300/70 shadow-[inset_0_1px_3px_rgba(255,255,255,0.8),0_10px_35px_rgba(245,184,15,0.2)]'
+                    : 'py-5 sm:py-8 md:py-9 px-3.5 sm:px-7 md:px-9 border-amber-400/40 shadow-[inset_0_1px_2px_rgba(255,255,255,0.2),0_15px_45px_rgba(0,0,0,0.5)]'
                 }`}
               >
                 {/* Crisp Cover Background Layer Inside Envelope Card */}
@@ -1074,7 +1064,7 @@ export default function EnvelopeModal({
                   )
                 ) : isBirthday ? (
                   /* Premium Luxury Midnight Teal & Champagne Gold Birthday Party Invitation */
-                  <div className="relative z-10 w-full max-w-[380px] sm:max-w-[395px] md:max-w-[420px] mx-auto my-auto self-center h-full min-h-[500px] sm:min-h-[650px] flex flex-col justify-between items-center text-center px-3 sm:px-5 py-3.5 sm:py-5 overflow-hidden rounded-[22px] sm:rounded-[28px] bg-gradient-to-b from-[#072d36]/90 via-[#0a3843]/80 to-[#02181d]/95 backdrop-blur-2xl text-white shadow-[0_20px_60px_rgba(1,14,18,0.9),inset_0_1px_2px_rgba(255,255,255,0.25)] select-none border border-[#2dd4bf]/40">
+                  <div className="relative z-10 w-full mx-auto my-auto self-center h-full min-h-[480px] sm:min-h-[560px] md:min-h-[600px] lg:min-h-[min(650px,calc(100dvh-3.5rem))] flex flex-col justify-between items-center text-center px-3 sm:px-6 md:px-7 py-4 sm:py-6 overflow-hidden rounded-[22px] sm:rounded-[28px] bg-gradient-to-b from-[#072d36]/90 via-[#0a3843]/80 to-[#02181d]/95 backdrop-blur-2xl text-white shadow-[0_20px_60px_rgba(1,14,18,0.9),inset_0_1px_2px_rgba(255,255,255,0.25)] select-none border border-[#2dd4bf]/40">
                     {hasExplicitCoverBg && !coverBackground!.includes('photo-1513151233558') && (
                       <img
                         src={coverBackground}

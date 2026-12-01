@@ -255,7 +255,7 @@ export default function KhmerStoryAnniversaryCover({
     <div
       data-testid="khmer-story-anniversary-cover"
       data-anniversary-theme={theme}
-      className={`relative isolate w-full h-full min-h-[540px] sm:min-h-[680px] md:min-h-[740px] flex flex-col justify-between items-center text-center overflow-hidden rounded-[22px] sm:rounded-[28px] select-none px-3 sm:px-7 py-4 sm:py-6 ${
+      className={`relative isolate w-full h-full min-h-[480px] sm:min-h-[560px] md:min-h-[600px] lg:min-h-[min(650px,calc(100dvh-3.5rem))] flex flex-col justify-between items-center text-center overflow-hidden rounded-[22px] sm:rounded-[28px] select-none px-3 sm:px-7 py-4 sm:py-6 ${
         isLight ? 'bg-[#fcf7eb] text-[#3d241c]' : 'bg-[#1a070d] text-[#fdf4e3]'
       }`}
     >

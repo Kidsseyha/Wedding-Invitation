@@ -3997,7 +3997,7 @@ export function KhmerRoyalModernWeddingCover({
 
   return (
     <div
-      className="relative w-full h-full min-h-[540px] sm:min-h-[700px] flex flex-col justify-between items-center text-center px-3.5 sm:px-8 pt-12 sm:pt-16 pb-6 sm:pb-9 overflow-hidden select-none"
+      className="relative w-full h-full min-h-[480px] sm:min-h-[560px] md:min-h-[600px] lg:min-h-[min(650px,calc(100dvh-3.5rem))] flex flex-col justify-between items-center text-center px-3.5 sm:px-7 md:px-8 pt-12 sm:pt-14 pb-5 sm:pb-8 overflow-hidden select-none"
       style={{
         background: 'linear-gradient(168deg, #fffafb 0%, #fff1f5 52%, #ffe4ec 100%)',
         color: '#701a2b',
