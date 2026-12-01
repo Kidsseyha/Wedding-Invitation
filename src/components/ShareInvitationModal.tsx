@@ -58,7 +58,13 @@ import {
   ShareTemplateOption,
 } from '../utils/shareMeta';
 import { getEventTimestampMs } from '../utils/saveHelpers';
-import { getScopedEventId, getUserStorageKey, resolveUserScope, stripScopedEventId } from '../lib/userScope';
+import {
+  extractScopeFromEventId,
+  getScopedEventId,
+  getUserStorageKey,
+  resolveUserScope,
+  stripScopedEventId,
+} from '../lib/userScope';
 
 interface ShareInvitationModalProps {
   isOpen: boolean;
@@ -106,7 +112,13 @@ export default function ShareInvitationModal({
   userScope,
 }: ShareInvitationModalProps) {
   const isLight = theme === 'light';
-  const effectiveScope = (userScope && userScope.trim()) || currentEvent?.ownerId || resolveUserScope().scopeId;
+  const cleanedPropScope =
+    userScope && userScope.trim() && userScope.trim() !== 'guest_public' ? userScope.trim() : '';
+  const effectiveScope =
+    cleanedPropScope ||
+    currentEvent?.ownerId ||
+    extractScopeFromEventId(currentEvent?.id || eventId) ||
+    resolveUserScope().scopeId;
   const [activeTab, setActiveTab] = useState<'single' | 'batch' | 'qrcode'>('single');
   const [targetGuest, setTargetGuest] = useState(() => {
     const decoded = decodeKhmerQueryValue(guestName);
@@ -643,9 +655,93 @@ export default function ShareInvitationModal({
 
   const activeShareLink = shortUrl || fullUrl;
 
+  const lastFlushedSigRef = useRef<string>('');
+  const activeFlushPromiseRef = useRef<Promise<void> | null>(null);
+
+  const flushActiveInvitationToCloud = async (force: boolean = false): Promise<void> => {
+    const cleanCover = !isInvalidCoverValue(effectiveCoverImage) ? effectiveCoverImage : '';
+    const flushSig = `${effectiveScope}|${activeEventId}|${selectedCategory}|${cleanCover}|${selectedKhmerFontSlug}`;
+    if (!force && lastFlushedSigRef.current === flushSig) {
+      return activeFlushPromiseRef.current || Promise.resolve();
+    }
+    if (force && activeFlushPromiseRef.current && lastFlushedSigRef.current === flushSig) {
+      return activeFlushPromiseRef.current;
+    }
+    lastFlushedSigRef.current = flushSig;
+
+    const work = (async () => {
+      if (pendingTemplateSaveRef.current) {
+        try {
+          await pendingTemplateSaveRef.current;
+        } catch {
+          // continue with latest active template payload
+        }
+      }
+      const nowIso = selectedEventData?.updatedAt || new Date().toISOString();
+      const baseEvent = (selectedEventData || {}) as WeddingEvent;
+      const updatedConfig = {
+        ...(baseEvent.config || {}),
+        guest_name_font_family: activeKhmerFontFamily,
+        ...(cleanCover ? { image: cleanCover } : {}),
+      } as WeddingEvent['config'];
+      const payload: WeddingEvent = {
+        ...baseEvent,
+        id: activeEventId,
+        templateId: baseEvent.templateId || selectedTemplate.templateId,
+        eventType: selectedCategory,
+        ...(effectiveScope && effectiveScope !== 'guest_public' ? { ownerId: effectiveScope } : {}),
+        ...(cleanCover ? { image: cleanCover, cover_image: cleanCover } : {}),
+        config: updatedConfig,
+        updatedAt: nowIso,
+      };
+      try {
+        const serialized = JSON.stringify(payload);
+        const strippedId = stripScopedEventId(activeEventId);
+        localStorage.setItem(getUserStorageKey(`wedding_template_saved_${activeEventId}`, effectiveScope), serialized);
+        if (strippedId) {
+          localStorage.setItem(getUserStorageKey(`wedding_template_saved_${strippedId}`, effectiveScope), serialized);
+        }
+        if (selectedTemplate.templateId) {
+          localStorage.setItem(
+            getUserStorageKey(`wedding_template_saved_${selectedTemplate.templateId}`, effectiveScope),
+            serialized
+          );
+        }
+        localStorage.setItem(
+          getUserStorageKey(`wedding_template_type_${selectedCategory}`, effectiveScope),
+          serialized
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+      try {
+        await saveEventReliable(payload, { skipRestApi: false, writeTimeoutMs: 7000 });
+      } catch {
+        // resilient best-effort sync
+      }
+    })().finally(() => {
+      if (activeFlushPromiseRef.current === work) {
+        activeFlushPromiseRef.current = null;
+      }
+    });
+
+    activeFlushPromiseRef.current = work;
+    return work;
+  };
+
+  useEffect(() => {
+    if (!isOpen) {
+      lastFlushedSigRef.current = '';
+      return;
+    }
+    void flushActiveInvitationToCloud(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, effectiveScope, activeEventId, selectedCategory, effectiveCoverImage, selectedKhmerFontSlug]);
+
   const resolveFreshShareLink = async (): Promise<string> => {
     const immediate = shortUrl || getInstantShareUrl(fullUrl, selectedDomainOrigin) || fullUrl;
     void shortenUrl(fullUrl, selectedDomainOrigin);
+    void flushActiveInvitationToCloud(true);
     return immediate;
   };
 
@@ -881,6 +977,7 @@ Your presence will make our day truly special! 🙏✨`;
 
     const linkToCopy = shortUrl || getInstantShareUrl(fullUrl, selectedDomainOrigin) || fullUrl;
     void shortenUrl(fullUrl, selectedDomainOrigin);
+    void flushActiveInvitationToCloud(true);
 
     if (copyTextSync(linkToCopy)) {
       showCopyToast(
@@ -911,6 +1008,7 @@ Your presence will make our day truly special! 🙏✨`;
 
     const linkToCopy = shortUrl || getInstantShareUrl(fullUrl, selectedDomainOrigin) || fullUrl;
     void shortenUrl(fullUrl, selectedDomainOrigin);
+    void flushActiveInvitationToCloud(true);
     const messageToCopy = buildShareMessage(linkToCopy);
 
     if (copyTextSync(messageToCopy)) {
@@ -936,7 +1034,9 @@ Your presence will make our day truly special! 🙏✨`;
   };
 
   const openPendingAwareLink = (_e: React.MouseEvent<HTMLAnchorElement>, _targetUrl: string) => {
-    // Allow immediate navigation without blocking on background cloud sync
+    // Ensure latest Main Couple Portrait & template metadata are flushed while opening link
+    void shortenUrl(fullUrl, selectedDomainOrigin);
+    void flushActiveInvitationToCloud(true);
   };
 
   const buildTelegramCaption = () => {
@@ -950,6 +1050,7 @@ Your presence will make our day truly special! 🙏✨`;
     const caption = buildTelegramCaption();
     const linkToUse = shortUrl || getInstantShareUrl(fullUrl, selectedDomainOrigin) || fullUrl;
     void shortenUrl(fullUrl, selectedDomainOrigin);
+    void flushActiveInvitationToCloud(true);
     window.open(
       `https://t.me/share/url?url=${encodeURIComponent(linkToUse)}&text=${encodeURIComponent(caption)}`,
       '_blank',
@@ -960,6 +1061,7 @@ Your presence will make our day truly special! 🙏✨`;
   const shareFacebook = () => {
     const linkToUse = shortUrl || getInstantShareUrl(fullUrl, selectedDomainOrigin) || fullUrl;
     void shortenUrl(fullUrl, selectedDomainOrigin);
+    void flushActiveInvitationToCloud(true);
     window.open(
       `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(linkToUse)}`,
       '_blank',
@@ -970,6 +1072,7 @@ Your presence will make our day truly special! 🙏✨`;
   const shareWhatsApp = () => {
     const linkToUse = shortUrl || getInstantShareUrl(fullUrl, selectedDomainOrigin) || fullUrl;
     void shortenUrl(fullUrl, selectedDomainOrigin);
+    void flushActiveInvitationToCloud(true);
     const resolvedMessage = buildShareMessage(linkToUse);
     window.open(`https://wa.me/?text=${encodeURIComponent(resolvedMessage)}`, '_blank', 'noopener,noreferrer');
   };
@@ -997,6 +1100,7 @@ Your presence will make our day truly special! 🙏✨`;
     });
     const finalUrl = getInstantShareUrl(url, selectedDomainOrigin) || url;
     void shortenUrl(url, selectedDomainOrigin);
+    void flushActiveInvitationToCloud(true);
 
     const onRowCopied = () => {
       showCopyToast(

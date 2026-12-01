@@ -860,6 +860,7 @@ export default function EnvelopeModal({
                     eventLocationEn={eventLocationEn}
                     mapUrl={mapUrl}
                     coverBackground={coverBackground}
+                    eventImage={resolvedPortraitCandidate}
                     envelopeHeaderImage={envelopeHeaderImage}
                     coverEnNameColor={coverEnNameColor}
                     coverEnFontFamily={coverEnFontFamily}
@@ -1059,6 +1060,7 @@ export default function EnvelopeModal({
                         guestNameColor={guestNameColor}
                         guestNameFontSize={guestNameFontSize}
                         coverBackground={coverBackground}
+                        eventImage={resolvedPortraitCandidate}
                       />
                     </div>
                   )
@@ -1393,9 +1395,15 @@ export default function EnvelopeModal({
                     {/* Main Couple / Celebrant Portrait or Birthday Cake Image */}
                     <div className="relative z-10 my-1 flex justify-center">
                       <div className="relative group p-1 rounded-2xl bg-gradient-to-tr from-[#2dd4bf]/50 via-[#fde047]/40 to-[#0d9488]/60 shadow-[0_8px_25px_rgba(0,0,0,0.5)]">
+                        {(() => {
+                          const hasBirthdayPortrait =
+                            Boolean(resolvedPortraitCandidate) &&
+                            !resolvedPortraitCandidate.includes('free-background') &&
+                            !resolvedPortraitCandidate.includes('default');
+                          return (
                         <img
-                          src={hasCustomMainPortrait ? resolvedPortraitCandidate : '/assets/images/real_birthday_cake.jpg'}
-                          alt={hasCustomMainPortrait ? (singlePerson ? groom : `${groom} Portrait`) : 'Birthday Celebration Cake'}
+                          src={hasBirthdayPortrait ? resolvedPortraitCandidate : '/assets/images/real_birthday_cake.jpg'}
+                          alt={hasBirthdayPortrait ? (singlePerson ? groom : `${groom} Portrait`) : 'Birthday Celebration Cake'}
                           referrerPolicy="no-referrer"
                           onError={(e) => {
                             const target = e.currentTarget;
@@ -1408,6 +1416,8 @@ export default function EnvelopeModal({
                           }}
                           className="w-22 h-22 sm:w-26 sm:h-26 object-cover rounded-xl border border-white/40 shadow-inner group-hover:scale-105 transition-transform duration-300"
                         />
+                          );
+                        })()}
                         <div className="absolute -top-1.5 -right-1.5 bg-[#fde047] text-neutral-900 rounded-full p-1 shadow-md">
                           <Sparkles className="w-3 h-3 text-[#854d0e]" />
                         </div>
@@ -1624,7 +1634,35 @@ export default function EnvelopeModal({
                         </motion.p>
                       </div>
 
-                      <KhmerDividerKbach className="w-44 sm:w-64 h-5 my-2.5 sm:my-3" color={primaryColor} />
+                      <KhmerDividerKbach className="w-44 sm:w-64 h-5 my-1.5 sm:my-2" color={primaryColor} />
+
+                      {/* Main Couple Portrait Medallion */}
+                      {(() => {
+                        const engagementPortraitSrc =
+                          resolvedPortraitCandidate &&
+                          !resolvedPortraitCandidate.includes('free-background') &&
+                          !resolvedPortraitCandidate.includes('default')
+                            ? resolvedPortraitCandidate
+                            : '/assets/aistudio/image_6e49a03a.png';
+                        return (
+                          <div className="relative mt-1 mb-0.5 flex items-center justify-center">
+                            <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 shadow-[0_10px_28px_rgba(245,158,11,0.38)]">
+                              <div className="w-full h-full rounded-full overflow-hidden border border-white/80 bg-neutral-900">
+                                <img
+                                  src={engagementPortraitSrc}
+                                  alt={singlePerson ? groom : `${groom} & ${bride}`}
+                                  referrerPolicy="no-referrer"
+                                  onError={(e) => {
+                                    e.currentTarget.onerror = null;
+                                    e.currentTarget.src = '/assets/aistudio/image_6e49a03a.png';
+                                  }}
+                                  className="w-full h-full object-cover object-[50%_20%]"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </motion.div>
 
                     {/* Middle Section: Guest */}
@@ -1632,7 +1670,7 @@ export default function EnvelopeModal({
                       initial={{ opacity: 0, y: 24 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.8, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                      className="relative z-10 my-2.5 sm:my-5 text-center w-full flex flex-col items-center"
+                      className="relative z-10 my-1.5 sm:my-3 text-center w-full flex flex-col items-center"
                     >
                       {/* Database Guests Drop Box */}
                       {savedGuestsList.length > 0 && (

@@ -65,6 +65,7 @@ interface KhmerStoryAnniversaryCoverProps {
   eventLocationEn?: string;
   mapUrl?: string;
   coverBackground?: string;
+  eventImage?: string;
   envelopeHeaderImage?: string;
   coverEnNameColor?: string;
   coverEnFontFamily?: string;
@@ -122,6 +123,7 @@ export default function KhmerStoryAnniversaryCover({
   eventLocationEn,
   mapUrl,
   coverBackground,
+  eventImage,
   envelopeHeaderImage,
   coverEnNameColor,
   coverEnFontFamily,
@@ -197,7 +199,7 @@ export default function KhmerStoryAnniversaryCover({
     !coverBackground!.includes('white_arch_columns');
   const backdropImage = !bgFailed ? (hasCustomCover ? coverBackground! : khmerAnnivSilkBg) : '';
 
-  const eventPortrait = [eventData?.image, eventData?.config?.image, eventData?.cover_image].find(
+  const eventPortrait = [eventImage, eventData?.image, eventData?.config?.image, eventData?.cover_image].find(
     (u) => typeof u === 'string' && !['', 'none', 'null', 'undefined', 'false'].includes(u.trim().toLowerCase())
   );
   const hasCustomEventPortrait =
