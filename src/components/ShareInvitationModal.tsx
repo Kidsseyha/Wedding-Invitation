@@ -269,7 +269,7 @@ export default function ShareInvitationModal({
       setSelectedTemplateId(initialTemplateId);
       const decoded = decodeKhmerQueryValue(guestName);
       setTargetGuest(decoded && decoded !== 'Your Name' ? decoded : '');
-    } else if (!hasUserSelectedTemplateRef.current && !pendingTemplateSaveRef.current) {
+    } else {
       setSelectedTemplateId(initialTemplateId);
     }
   }, [isOpen, initialTemplateId, guestName]);
@@ -1088,11 +1088,11 @@ Your presence will make our day truly special! 🙏✨`;
               </p>
             </div>
 
-            {/* All Templates Selector Pill Bar */}
+            {/* Selected Template Pill Bar */}
             <div className="pt-2.5 pb-1 shrink-0" data-testid="share-all-templates-selector">
               <div className="flex items-center justify-between gap-2 mb-1.5 px-0.5">
                 <span className={`text-[11px] font-khmer font-medium ${isLight ? 'text-amber-900/80' : 'text-amber-300/80'}`}>
-                  {language === 'kh' ? 'ជ្រើសរើសពីគំរូទាំងអស់ (All Templates):' : 'Select from All Templates:'}
+                  {language === 'kh' ? 'គំរូធៀបដែលបានជ្រើសរើស (Selected Template):' : 'Selected Template:'}
                 </span>
                 <span className={`text-[10px] font-khmer px-2 py-0.5 rounded-full border truncate max-w-[185px] ${
                   isLight ? 'bg-amber-100/90 border-amber-300 text-amber-950 font-bold' : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
@@ -1100,8 +1100,8 @@ Your presence will make our day truly special! 🙏✨`;
                   {language === 'kh' ? selectedTemplate.titleKh : selectedTemplate.titleEn}
                 </span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-28 overflow-y-auto pr-0.5">
-                {allShareTemplates.map((tpl) => {
+              <div className="grid grid-cols-1 gap-1.5 pr-0.5">
+                {[selectedTemplate].map((tpl) => {
                   const Icon =
                     tpl.category === 'engagement'
                       ? Sparkles
@@ -1114,7 +1114,6 @@ Your presence will make our day truly special! 🙏✨`;
                       : tpl.templateId === 'preset-modern-wedding'
                       ? Sparkles
                       : Heart;
-                  const isSelected = selectedTemplate.templateId === tpl.templateId;
                   return (
                     <button
                       key={tpl.templateId}
@@ -1122,22 +1121,21 @@ Your presence will make our day truly special! 🙏✨`;
                       data-template-id={tpl.templateId}
                       onClick={() => handleTemplateSelect(tpl)}
                       title={language === 'kh' ? tpl.titleKh : tpl.titleEn}
-                      className={`flex items-center justify-start gap-1.5 py-1.5 px-2 rounded-xl text-[11px] font-khmer font-semibold transition-all border cursor-pointer ${
-                        isSelected
-                          ? isLight
-                            ? 'bg-amber-500 text-neutral-950 border-amber-500 shadow font-bold'
-                            : 'bg-amber-500/30 text-amber-200 border-amber-400/90 shadow-sm'
-                          : isLight
-                          ? 'bg-amber-50/50 hover:bg-amber-100/70 border-amber-200 text-neutral-700'
-                          : 'bg-white/5 hover:bg-white/10 border-white/10 text-neutral-300'
+                      className={`flex items-center justify-between gap-2 py-2 px-3 rounded-xl text-xs font-khmer font-bold transition-all border cursor-pointer ${
+                        isLight
+                          ? 'bg-amber-500 text-neutral-950 border-amber-500 shadow'
+                          : 'bg-amber-500/30 text-amber-200 border-amber-400/90 shadow-sm'
                       }`}
                     >
-                      <Icon className="w-3 h-3 shrink-0" />
-                      <span className="truncate">
-                        {language === 'kh'
-                          ? tpl.titleKh.replace(/\s*\([^)]*\)\s*/g, '').trim()
-                          : tpl.titleEn}
-                      </span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          {language === 'kh'
+                            ? tpl.titleKh.replace(/\s*\([^)]*\)\s*/g, '').trim()
+                            : tpl.titleEn}
+                        </span>
+                      </div>
+                      <Check className="w-3.5 h-3.5 shrink-0" />
                     </button>
                   );
                 })}

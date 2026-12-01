@@ -493,6 +493,10 @@ export function resolveSelectedShareTemplateId(params: {
     currentCat ||
     normalizeCategoryString(queryId);
   if (targetCategory) {
+    if (targetCategory === 'wedding' && currentEvent && isModernWeddingEvent(currentEvent)) {
+      const modernOpt = options.find((o) => o.templateId === 'preset-modern-wedding');
+      if (modernOpt) return modernOpt.templateId;
+    }
     const byCat = options.find((o) => o.category === targetCategory);
     if (byCat) return byCat.templateId;
   }
