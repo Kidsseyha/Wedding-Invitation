@@ -405,13 +405,13 @@ export default function EnvelopeModal({
     !coverBackground!.includes('image_6e49a03a.png');
 
   const activeCoverBg = isAnniversary
-    ? (coverBackground && !coverBackground.includes('unsplash.com') && !coverBackground.includes('free-background') && !coverBackground.includes('default') ? coverBackground : (hasCustomMainPortrait ? resolvedPortraitCandidate : khmerAnnivSilkBg))
+    ? (coverBackground && !coverBackground.includes('unsplash.com') && !coverBackground.includes('free-background') && !coverBackground.includes('default') ? coverBackground : khmerAnnivSilkBg)
     : isHousewarming
-    ? (hasExplicitCoverBg ? coverBackground! : (hasCustomMainPortrait ? resolvedPortraitCandidate : khmerNatureBg))
+    ? (hasExplicitCoverBg ? coverBackground! : khmerNatureBg)
     : isEngagement
-    ? (hasCustomMainPortrait ? resolvedPortraitCandidate : (hasExplicitCoverBg ? coverBackground! : '/assets/aistudio/image_6e49a03a.png'))
+    ? (hasExplicitCoverBg ? coverBackground! : '/assets/aistudio/image_6e49a03a.png')
     : isWeddingStyle
-    ? (coverBackground && !coverBackground.includes('free-background') && !coverBackground.includes('default') ? coverBackground : (hasCustomMainPortrait ? resolvedPortraitCandidate : (isModernWedding ? 'https://focuz-staging-space.sgp1.cdn.digitaloceanspaces.com/plan-essential/template/free/template-1/free-background.jpg' : '/assets/template15/opening-background.webp')))
+    ? (coverBackground && !coverBackground.includes('free-background') && !coverBackground.includes('default') ? coverBackground : (isModernWedding ? 'https://focuz-staging-space.sgp1.cdn.digitaloceanspaces.com/plan-essential/template/free/template-1/free-background.jpg' : '/assets/template15/opening-background.webp'))
     : (coverBackground || khmerRoyalGoldWeddingCover);
 
   const headerImageInputRef = useRef<HTMLInputElement>(null);
@@ -1068,12 +1068,22 @@ export default function EnvelopeModal({
                         guestNameFontFamily={resolvedGuestFontFamily}
                         guestNameColor={guestNameColor}
                         guestNameFontSize={guestNameFontSize}
+                        coverBackground={coverBackground}
                       />
                     </div>
                   )
                 ) : isBirthday ? (
                   /* Premium Luxury Midnight Teal & Champagne Gold Birthday Party Invitation */
                   <div className="relative z-10 w-full max-w-[380px] sm:max-w-[395px] md:max-w-[420px] mx-auto my-auto self-center h-full min-h-[500px] sm:min-h-[650px] flex flex-col justify-between items-center text-center px-3 sm:px-5 py-3.5 sm:py-5 overflow-hidden rounded-[22px] sm:rounded-[28px] bg-gradient-to-b from-[#072d36]/90 via-[#0a3843]/80 to-[#02181d]/95 backdrop-blur-2xl text-white shadow-[0_20px_60px_rgba(1,14,18,0.9),inset_0_1px_2px_rgba(255,255,255,0.25)] select-none border border-[#2dd4bf]/40">
+                    {hasExplicitCoverBg && !coverBackground!.includes('photo-1513151233558') && (
+                      <img
+                        src={coverBackground}
+                        alt=""
+                        aria-hidden="true"
+                        referrerPolicy="no-referrer"
+                        className="pointer-events-none absolute inset-0 z-0 w-full h-full object-cover opacity-35"
+                      />
+                    )}
                     {/* Inner Beveled Double Gold Hairline Border */}
                     <div className="absolute inset-2 sm:inset-2.5 rounded-[22px] border border-[#fde047]/30 pointer-events-none z-10" />
                     <div className="absolute inset-3 sm:inset-3.5 rounded-[20px] border border-[#2dd4bf]/20 pointer-events-none z-10" />

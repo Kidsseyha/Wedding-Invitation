@@ -1,19 +1,64 @@
-import { useState } from 'react';
+import { useState, useRef, ChangeEvent } from 'react';
 import {
   Sparkles,
   Layers,
   ChevronDown,
+  Upload,
+  RefreshCw,
+  Check,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { WeddingEvent, TemplateConfig } from '../types';
 import { ThemeMode } from './ThemeToggle';
 import { getFirstNameInitial, resolveMonogramFontFamily } from '../utils/monogramHelpers';
+import { getCategoryCoverImage } from '../data/eventTemplates';
 
 interface CoverInfoEditorProps {
   formData: WeddingEvent;
   onUpdateFormData?: (updates: Partial<WeddingEvent>) => void;
-  onUpdateConfig?: <K extends keyof TemplateConfig>(key: K, value: TemplateConfig[K]) => void;
+  onUpdateConfig?: <K extends keyof TemplateConfig>(key: K, value: TemplateConfig[K]) => Promise<void> | void;
+  onUpdateEventImage?: (url: string) => Promise<void> | void;
+  onUpdateCoverBackground?: (url: string) => Promise<void> | void;
   theme?: ThemeMode;
   onSave?: () => void;
+}
+
+function compressCoverImage(file: File, maxDimension = 1200, quality = 0.78): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+        if (width > height) {
+          if (width > maxDimension) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          }
+        } else if (height > maxDimension) {
+          width = Math.round((width * maxDimension) / height);
+          height = maxDimension;
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(event.target?.result as string);
+          return;
+        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = (err) => reject(err);
+      img.src = event.target?.result as string;
+    };
+    reader.onerror = (err) => reject(err);
+    reader.readAsDataURL(file);
+  });
 }
 
 // Preset Colors for Cover Invitation EN Name
@@ -30,13 +75,20 @@ export const EN_NAME_COLOR_PRESETS = [
 
 export default function CoverInfoEditor({
   formData,
+  onUpdateFormData,
+  onUpdateConfig,
+  onUpdateEventImage,
+  onUpdateCoverBackground,
   theme = 'dark',
+  onSave,
 }: CoverInfoEditorProps) {
   const [isExpanded, setIsExpanded] = useState(true);
-
-  const currentCoverBg =
-    formData.config.cover_background ||
-    'https://focuz-staging-space.sgp1.cdn.digitaloceanspaces.com/plan-essential/template/free/template-1/free-background.jpg';
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const coverBgInputRef = useRef<HTMLInputElement | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [isUploadingCoverBg, setIsUploadingCoverBg] = useState(false);
+  const [coverBgSaveState, setCoverBgSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   const isAnniversary =
     formData.eventType === 'anniversary' ||
@@ -45,18 +97,126 @@ export default function CoverInfoEditor({
     formData.name?.includes('Anniversary');
   const isBirthday =
     !isAnniversary &&
-    (formData.id?.includes('birthday') ||
+    (formData.eventType === 'birthday' ||
+      formData.id?.includes('birthday') ||
       formData.name?.includes('ខួបកំណើត') ||
       formData.name?.includes('Birthday'));
   const isEngagement =
-    formData.id?.includes('engagement') ||
-    formData.name?.includes('ភ្ជាប់ពាក្យ') ||
-    formData.name?.includes('Engagement');
+    !isAnniversary &&
+    !isBirthday &&
+    (formData.eventType === 'engagement' ||
+      formData.id?.includes('engagement') ||
+      formData.name?.includes('ភ្ជាប់ពាក្យ') ||
+      formData.name?.includes('Engagement'));
   const isHousewarming =
-    formData.id?.includes('housewarming') ||
-    formData.name?.includes('ឡើងផ្ទះ') ||
-    formData.name?.includes('House');
+    !isAnniversary &&
+    !isBirthday &&
+    !isEngagement &&
+    (formData.eventType === 'housewarming' ||
+      formData.id?.includes('housewarming') ||
+      formData.name?.includes('ឡើងផ្ទះ') ||
+      formData.name?.includes('ឡើងគេហដ្ឋាន') ||
+      formData.name?.includes('House'));
   const isWedding = !isAnniversary && !isBirthday && !isEngagement && !isHousewarming;
+
+  const isModernWedding =
+    isWedding &&
+    (formData.id?.toLowerCase().includes('modern') ||
+      formData.templateId?.toLowerCase().includes('modern') ||
+      formData.name?.includes('សម័យ') ||
+      formData.name?.toLowerCase().includes('modern'));
+
+  const resolvedCategory = isAnniversary
+    ? 'anniversary'
+    : isBirthday
+    ? 'birthday'
+    : isEngagement
+    ? 'engagement'
+    : isHousewarming
+    ? 'housewarming'
+    : 'wedding';
+
+  const currentInvitationPhoto =
+    [formData.image, formData.config?.image, formData.cover_image].find(
+      (u) => typeof u === 'string' && !['', 'none', 'null', 'undefined', 'false'].includes(u.trim().toLowerCase())
+    ) || getCategoryCoverImage(formData.templateId || resolvedCategory);
+
+  const defaultCoverBgForCategory = isAnniversary
+    ? '/assets/images/khmer_anniversary_silk_bg_1794794473298.jpg'
+    : isHousewarming
+    ? '/assets/images/khmer_nature_housewarming_bg_1794537019312.jpg'
+    : isEngagement
+    ? '/assets/aistudio/image_6e49a03a.png'
+    : isBirthday
+    ? 'https://images.unsplash.com/photo-1513151233558-d860c5398176?q=80&w=1200&auto=format&fit=crop'
+    : isModernWedding
+    ? 'https://focuz-staging-space.sgp1.cdn.digitaloceanspaces.com/plan-essential/template/free/template-1/free-background.jpg'
+    : '/assets/template15/opening-background.webp';
+
+  const rawCoverBg = formData.config.cover_background;
+  const hasCustomCoverBg =
+    Boolean(rawCoverBg) &&
+    !['', 'none', 'null', 'undefined', 'false'].includes(String(rawCoverBg).trim().toLowerCase()) &&
+    !String(rawCoverBg).includes('free-background') &&
+    !String(rawCoverBg).includes('default') &&
+    !String(rawCoverBg).includes('white_arch_columns') &&
+    !String(rawCoverBg).includes('491657278');
+
+  const currentCoverBg = hasCustomCoverBg
+    ? rawCoverBg
+    : defaultCoverBgForCategory;
+
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsUploading(true);
+    setSaveState('saving');
+    try {
+      const dataUrl = await compressCoverImage(file);
+      if (onUpdateEventImage) {
+        await onUpdateEventImage(dataUrl);
+      } else {
+        onUpdateFormData?.({ image: dataUrl, cover_image: dataUrl });
+        await Promise.resolve(onUpdateConfig?.('image', dataUrl));
+      }
+      setSaveState('saved');
+      setTimeout(() => setSaveState('idle'), 3000);
+    } catch (err) {
+      console.error('Error uploading invitation picture:', err);
+      setSaveState('error');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleCoverBgFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsUploadingCoverBg(true);
+    setCoverBgSaveState('saving');
+    try {
+      const dataUrl = await compressCoverImage(file);
+      if (onUpdateCoverBackground) {
+        await onUpdateCoverBackground(dataUrl);
+      } else {
+        if (formData.config.hide_cover_background) {
+          await Promise.resolve(onUpdateConfig?.('hide_cover_background', false));
+        }
+        await Promise.resolve(onUpdateConfig?.('cover_background', dataUrl));
+      }
+      setCoverBgSaveState('saved');
+      setTimeout(() => setCoverBgSaveState('idle'), 3000);
+    } catch (err) {
+      console.error('Error uploading cover background picture:', err);
+      setCoverBgSaveState('error');
+    } finally {
+      setIsUploadingCoverBg(false);
+    }
+  };
 
   const monogramLang = formData.config.cover_monogram_lang || 'kh';
   const isKhmerMonogram = monogramLang === 'kh';
@@ -146,7 +306,7 @@ export default function CoverInfoEditor({
       </div>
 
       {isExpanded && (
-        <div className="p-4 sm:p-5">
+        <div className="p-4 sm:p-5 space-y-3.5">
           {/* Miniature Live Cover Preview Frame */}
           <div
             className={`p-3.5 rounded-2xl border text-center relative overflow-hidden ${
@@ -197,8 +357,8 @@ export default function CoverInfoEditor({
                 </svg>
               </div>
 
-              {/* Cover Monogram Wreath Preview for Wedding */}
-              {isWedding && (
+              {/* Cover Monogram Wreath Preview for Wedding, or Profile Portrait Thumbnail for Birthday/Housewarming/Anniversary */}
+              {isWedding ? (
                 <div className="relative z-10 my-1 w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#fcfaf5]/95 border border-amber-300/80 shadow-md flex items-center justify-center p-1">
                   <img
                     src="/assets/template15/monogram-frame.webp"
@@ -245,7 +405,19 @@ export default function CoverInfoEditor({
                     </div>
                   </div>
                 </div>
-              )}
+              ) : !isEngagement ? (
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  title="ចុចដើម្បីប្តូររូបភាព / Click to change picture"
+                  className="relative z-10 my-1 w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden border-2 border-amber-300 shadow-md cursor-pointer group"
+                >
+                  <img
+                    src={currentInvitationPhoto}
+                    alt="Invitation profile"
+                    className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform"
+                  />
+                </div>
+              ) : null}
 
               {/* Host / Couple Name on Cover */}
               <div className="relative z-10 space-y-0.5">
@@ -274,6 +446,164 @@ export default function CoverInfoEditor({
               {/* Mini Date on Cover */}
               <div className="relative z-10 mt-1.5 text-[9px] font-khmer text-amber-200/90 font-medium">
                 {formData.config.invitation_kh?.date_time || formData.startTime?.split('T')[0] || ''}
+              </div>
+            </div>
+
+            {/* 1. Envelope Cover Background Picture Uploader (រូបភាពផ្ទៃខាងក្រោយក្របធៀប) */}
+            <div
+              className={`mt-3 pt-3 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-left ${
+                theme === 'light' ? 'border-amber-200/80' : 'border-amber-500/25'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  onClick={() => coverBgInputRef.current?.click()}
+                  className="relative w-12 h-14 rounded-xl overflow-hidden border border-amber-400/60 shrink-0 bg-black/40 cursor-pointer group"
+                >
+                  {currentCoverBg ? (
+                    <img
+                      src={currentCoverBg}
+                      alt="Envelope cover background"
+                      className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-amber-400/60">
+                      <ImageIcon className="w-5 h-5" />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={`text-xs font-bold font-khmer ${
+                        theme === 'light' ? 'text-amber-950' : 'text-amber-200'
+                      }`}
+                    >
+                      រូបភាពផ្ទៃខាងក្រោយក្របធៀប / Envelope cover background
+                    </span>
+                    {coverBgSaveState === 'saving' && (
+                      <span className="text-[10px] font-khmer font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-400/30 inline-flex items-center gap-1">
+                        <RefreshCw className="w-2.5 h-2.5 animate-spin" />
+                        កំពុងរក្សាទុក...
+                      </span>
+                    )}
+                    {coverBgSaveState === 'saved' && (
+                      <span className="text-[10px] font-khmer font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 border border-emerald-500/35 inline-flex items-center gap-1">
+                        <Check className="w-2.5 h-2.5" />
+                        បានរក្សាទុក
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    className={`text-[10px] font-khmer truncate ${
+                      theme === 'light' ? 'text-neutral-600' : 'text-amber-300/70'
+                    }`}
+                  >
+                    ប្តូររូបភាពផ្ទៃខាងក្រោយសម្រាប់ផ្ទាំងក្របសំបុត្របើកដំបូង (Envelope Screen)
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                <input
+                  ref={coverBgInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleCoverBgFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => coverBgInputRef.current?.click()}
+                  disabled={isUploadingCoverBg}
+                  className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-amber-950 font-khmer text-xs font-bold shadow-md flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                >
+                  {isUploadingCoverBg ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" />
+                  )}
+                  <span>ប្តូររូបភាពក្រប / Change Cover</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 2. Direct Invitation Profile Picture Uploader inside Cover Preview Section */}
+            <div
+              className={`mt-2.5 pt-2.5 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-left ${
+                theme === 'light' ? 'border-amber-200/80' : 'border-amber-500/25'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  className="relative w-12 h-14 rounded-xl overflow-hidden border border-amber-400/60 shrink-0 bg-black/40 cursor-pointer group"
+                >
+                  {currentInvitationPhoto ? (
+                    <img
+                      src={currentInvitationPhoto}
+                      alt="Invitation profile picture"
+                      className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-amber-400/60">
+                      <ImageIcon className="w-5 h-5" />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={`text-xs font-bold font-khmer ${
+                        theme === 'light' ? 'text-amber-950' : 'text-amber-200'
+                      }`}
+                    >
+                      រូបភាពកម្រងព័ត៌មានអញ្ជើញ / Invitation profile picture
+                    </span>
+                    {saveState === 'saving' && (
+                      <span className="text-[10px] font-khmer font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-400/30 inline-flex items-center gap-1">
+                        <RefreshCw className="w-2.5 h-2.5 animate-spin" />
+                        កំពុងរក្សាទុក...
+                      </span>
+                    )}
+                    {saveState === 'saved' && (
+                      <span className="text-[10px] font-khmer font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 border border-emerald-500/35 inline-flex items-center gap-1">
+                        <Check className="w-2.5 h-2.5" />
+                        បានរក្សាទុក
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    className={`text-[10px] font-khmer truncate ${
+                      theme === 'light' ? 'text-neutral-600' : 'text-amber-300/70'
+                    }`}
+                  >
+                    ប្តូររូបភាពសម្រាប់បង្ហាញនៅផ្នែកខាងលើ និងចំកណ្តាលនៃលិខិតអញ្ជើញ
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploading}
+                  className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-amber-950 font-khmer text-xs font-bold shadow-md flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                >
+                  {isUploading ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" />
+                  )}
+                  <span>ប្តូររូបភាព / Change Picture</span>
+                </button>
               </div>
             </div>
           </div>

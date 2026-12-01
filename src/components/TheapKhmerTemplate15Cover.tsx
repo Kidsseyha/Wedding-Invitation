@@ -32,6 +32,7 @@ interface TheapKhmerTemplate15CoverProps {
   guestNameFontFamily?: string;
   guestNameColor?: string;
   guestNameFontSize?: string;
+  coverBackground?: string;
 }
 
 export function TheapKhmerDivider({
@@ -80,9 +81,18 @@ export default function TheapKhmerTemplate15Cover({
   guestNameFontFamily,
   guestNameColor,
   guestNameFontSize,
+  coverBackground,
 }: TheapKhmerTemplate15CoverProps) {
   const [isEditingInlineGuest, setIsEditingInlineGuest] = useState(false);
   const [tempGuestInput, setTempGuestInput] = useState(guestName || '');
+
+  const hasCustomCoverBg =
+    Boolean(coverBackground) &&
+    !['', 'none', 'null', 'undefined', 'false'].includes(String(coverBackground).trim().toLowerCase()) &&
+    !coverBackground!.includes('free-background') &&
+    !coverBackground!.includes('white_arch_columns') &&
+    !coverBackground!.includes('491657278');
+  const activeBgSrc = hasCustomCoverBg ? coverBackground! : '/assets/template15/opening-background.webp';
 
   const displayGuest =
     guestName && guestName !== 'Your Name'
@@ -126,12 +136,13 @@ export default function TheapKhmerTemplate15Cover({
         color: '#8f6c2e',
       }}
     >
-      {/* Classical Floral Arch & Ionic Columns Wallpaper */}
+      {/* Classical Floral Arch & Ionic Columns Wallpaper (or Custom Cover Background) */}
       <img
-        src="/assets/template15/opening-background.webp"
+        src={activeBgSrc}
         alt=""
         aria-hidden="true"
         draggable={false}
+        referrerPolicy="no-referrer"
         className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none object-cover object-center"
       />
 

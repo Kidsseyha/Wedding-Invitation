@@ -139,13 +139,21 @@ export function sanitizeWeddingEvent(rawEvent: any): WeddingEvent {
   }
 
   const modernPreset = isModernWedding ? findTemplatePreset('preset-modern-wedding')?.sampleEvent : undefined;
+  const rawCoverBg = cleanEvent.config?.cover_background;
+  const isEngagementGenericCoverBg =
+    resolvedType === 'engagement' &&
+    (!rawCoverBg ||
+      String(rawCoverBg).includes('free-background') ||
+      isTradWeddingDefaultCover(rawCoverBg));
   const sanitizedCoverBg =
     resolvedType === 'anniversary' &&
-    (!cleanEvent.config?.cover_background || String(cleanEvent.config.cover_background).includes('unsplash.com'))
+    (!rawCoverBg || String(rawCoverBg).includes('unsplash.com'))
       ? '/assets/images/khmer_anniversary_silk_bg_1794794578031.jpg'
-      : isModernWedding && isTradWeddingDefaultCover(cleanEvent.config?.cover_background)
+      : isEngagementGenericCoverBg
+      ? '/assets/aistudio/image_6e49a03a.png'
+      : isModernWedding && isTradWeddingDefaultCover(rawCoverBg)
       ? modernPreset?.config?.cover_background
-      : cleanEvent.config?.cover_background;
+      : rawCoverBg;
 
   const sanitizedMainBg =
     resolvedType === 'anniversary' &&

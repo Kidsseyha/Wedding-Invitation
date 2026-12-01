@@ -372,10 +372,14 @@ interface FilePickerProps {
   previewUrl: string;
   onFileSelected: (url: string) => Promise<void> | void;
   aspectClass?: string;
+  customContainerClass?: string;
+  previewHeaderBadge?: ReactNode;
   defaultFilename?: string;
   helpText?: string;
   extraControls?: ReactNode;
   theme?: ThemeMode;
+  customPreviewRenderer?: ReactNode;
+  previewImgStyle?: React.CSSProperties;
 }
 
 function DesignFilePicker({
@@ -383,9 +387,13 @@ function DesignFilePicker({
   previewUrl,
   onFileSelected,
   aspectClass = 'aspect-[16/9]',
+  customContainerClass,
+  previewHeaderBadge,
   helpText,
   extraControls,
   theme = 'dark',
+  customPreviewRenderer,
+  previewImgStyle,
 }: FilePickerProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [fileName, setFileName] = useState<string>('No file chosen');
@@ -458,17 +466,29 @@ function DesignFilePicker({
       </div>
 
       {/* Preview Section */}
-      <div className="space-y-1.5">
-        <span className={`text-[11px] ${theme === 'light' ? 'text-neutral-600' : 'text-amber-300/70'} font-khmer`}>Preview</span>
-        <div className={`relative w-full ${aspectClass} rounded-xl overflow-hidden border ${
-          theme === 'light' ? 'border-amber-300 bg-amber-100/30' : 'border-amber-500/30 bg-black'
-        } flex items-center justify-center`}>
-          {previewUrl && previewUrl !== 'none' ? (
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <span className={`text-[11px] ${theme === 'light' ? 'text-neutral-600' : 'text-amber-300/70'} font-khmer`}>
+            Preview
+          </span>
+          {previewHeaderBadge}
+        </div>
+        <div className={
+          customContainerClass
+            ? customContainerClass
+            : `relative w-full ${aspectClass} rounded-xl overflow-hidden border ${
+                theme === 'light' ? 'border-amber-300 bg-amber-100/30' : 'border-amber-500/30 bg-black'
+              } flex items-center justify-center`
+        }>
+          {customPreviewRenderer ? (
+            customPreviewRenderer
+          ) : previewUrl && previewUrl !== 'none' ? (
             <img
               key={previewUrl}
               src={previewUrl}
               alt="Preview"
-              className="w-full h-full object-cover object-center"
+              style={previewImgStyle}
+              className="w-full h-full object-cover object-center transition-transform duration-150"
             />
           ) : previewUrl === 'none' ? (
             <div className={`flex flex-col items-center gap-1.5 p-3 text-center ${theme === 'light' ? 'text-amber-900' : 'text-amber-500/80'}`}>
@@ -1026,67 +1046,6 @@ export default function DesignSettingsSection({
           </div>
         </div>
 
-        {/* រាងរូបថតគូស្នេហ៍ (Couple Photo Frame Shape) */}
-        <div className="space-y-2 pt-2 border-t border-amber-500/20">
-          <div className="flex items-center justify-between">
-            <label className={`text-xs font-semibold font-khmer ${theme === 'light' ? 'text-amber-950' : 'text-amber-200'}`}>
-              រាងរូបថតគូស្នេហ៍ (Photo Frame Shape):
-            </label>
-            <span className="text-[10px] font-khmer opacity-75">រង្វង់មូលសម្រាប់ភ្ជាប់ពាក្យ</span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {PORTRAIT_SHAPE_PRESETS.map((shape, idx) => {
-              const currentShape = config.portrait_shape || 'rounded';
-              const isSelected = currentShape === shape.id;
-              return (
-                <button
-                  key={`shape-${shape.id}-${idx}`}
-                  type="button"
-                  onClick={() => onUpdateConfig('portrait_shape', shape.id)}
-                  className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 active:scale-95 ${
-                    isSelected
-                      ? 'border-amber-400 ring-2 ring-amber-400/40 font-bold bg-amber-400/20 text-amber-300'
-                      : theme === 'light'
-                      ? 'bg-white border-amber-200 text-neutral-800 hover:border-amber-400 hover:bg-amber-50/50'
-                      : 'bg-black/40 border-white/10 text-amber-100 hover:border-amber-400/40'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-khmer font-bold">{shape.nameKh.split(' ')[0]}</span>
-                    {shape.id === 'heart' ? (
-                      <svg className="w-4 h-4 text-amber-400 fill-amber-400/30 stroke-current stroke-[0.6]" viewBox="0 0 24 24" style={{ strokeWidth: 0.6 }}>
-                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-                      </svg>
-                    ) : (
-                      <div
-                        className={`border border-amber-400/80 bg-amber-400/20 ${
-                          shape.id === 'circle'
-                            ? 'w-4 h-4 rounded-full'
-                            : shape.id === 'arch'
-                            ? 'w-3.5 h-4 rounded-t-full rounded-b-xs'
-                            : shape.id === 'oval'
-                            ? 'w-3.5 h-4 rounded-[50%]'
-                            : shape.id === 'capsule'
-                            ? 'w-3 h-4 rounded-full'
-                            : shape.id === 'leaf'
-                            ? 'w-4 h-4 rounded-tl-xl rounded-br-xl rounded-tr-xs rounded-bl-xs'
-                            : shape.id === 'square'
-                            ? 'w-3.5 h-3.5 rounded-none'
-                            : 'w-4 h-3.5 rounded-md'
-                        }`}
-                      />
-                    )}
-                  </div>
-                  <span className="text-[10px] font-khmer opacity-70 leading-tight">
-                    {shape.desc}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         {/* ចំណងជើងកោងលើ Cover (Khmer & English Subtitle) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-amber-500/20">
           <div>
@@ -1354,19 +1313,347 @@ export default function DesignSettingsSection({
         />
       )}
 
-      {/* 3. រូបថតលិខិតអញ្ជើញ (Invitation Photo) */}
-      <DesignFilePicker
-        label="រូបថតលិខិតអញ្ជើញ"
-        previewUrl={
+      {/* 3. រូបភាពកម្រងព័ត៌មានអញ្ជើញ (Invitation Profile Picture) */}
+      {(() => {
+        const currentPortraitShape = config.portrait_shape || 'circle';
+        const selectedShapeMeta =
+          PORTRAIT_SHAPE_PRESETS.find((s) => s.id === currentPortraitShape) || PORTRAIT_SHAPE_PRESETS[0];
+        const portraitZoom = typeof config.portrait_zoom === 'number' && !Number.isNaN(config.portrait_zoom) ? config.portrait_zoom : 1;
+        const portraitOffsetX = typeof config.portrait_offset_x === 'number' && !Number.isNaN(config.portrait_offset_x) ? config.portrait_offset_x : 0;
+        const portraitOffsetY = typeof config.portrait_offset_y === 'number' && !Number.isNaN(config.portrait_offset_y) ? config.portrait_offset_y : 0;
+        const activePortraitUrl =
           [eventImage, config.image].find(
             (u) => typeof u === 'string' && !['', 'none', 'null', 'undefined', 'false'].includes(u.trim().toLowerCase())
-          ) || getCategoryCoverImage(currentCategory || 'wedding')
-        }
-        onFileSelected={(url) => onUpdateEventImage(url)}
-        aspectClass="aspect-[3/4] w-48 mx-auto"
-        helpText="រូបថតបង្ហាញលើក្របសំបុត្រ ចំកណ្តាលលិខិតអញ្ជើញ និងពេលចែករំលែកតំណភ្ជាប់"
-        theme={theme}
-      />
+          ) || getCategoryCoverImage(currentCategory || 'wedding');
+
+        const shapeFrameContainerClass =
+          currentPortraitShape === 'heart'
+            ? 'relative mx-auto my-2 w-52 h-52 sm:w-64 sm:h-64 aspect-square flex items-center justify-center filter drop-shadow-[0_12px_30px_rgba(245,158,11,0.4)]'
+            : currentPortraitShape === 'oval'
+            ? 'relative mx-auto my-2 w-48 sm:w-56 aspect-[3/4] flex items-center justify-center filter drop-shadow-[0_12px_30px_rgba(245,158,11,0.4)]'
+            : currentPortraitShape === 'capsule'
+            ? 'relative mx-auto my-2 w-44 sm:w-52 aspect-[2/3] flex items-center justify-center filter drop-shadow-[0_12px_30px_rgba(245,158,11,0.4)]'
+            : `relative mx-auto my-2 overflow-hidden flex items-center justify-center bg-neutral-900 border-[5px] border-amber-400 shadow-[0_12px_35px_rgba(245,158,11,0.38)] transition-all duration-300 ${
+                currentPortraitShape === 'circle'
+                  ? 'w-48 h-48 sm:w-56 sm:h-56 aspect-square rounded-full'
+                  : currentPortraitShape === 'arch'
+                  ? 'w-48 sm:w-56 aspect-[3/4] rounded-t-full rounded-b-3xl'
+                  : currentPortraitShape === 'leaf'
+                  ? 'w-48 sm:w-56 aspect-[3/4] rounded-tl-[75px] rounded-br-[75px] rounded-tr-3xl rounded-bl-3xl sm:rounded-tl-[95px] sm:rounded-br-[95px]'
+                  : currentPortraitShape === 'square'
+                  ? 'w-48 h-48 sm:w-56 sm:h-56 aspect-square rounded-3xl ring-4 ring-amber-300/30'
+                  : 'w-56 sm:w-64 aspect-[4/3] rounded-3xl'
+              }`;
+
+        const clampZoom = (z: number) => Math.round(Math.min(3, Math.max(0.5, z)) * 100) / 100;
+
+        return (
+          <DesignFilePicker
+            label="រូបភាពកម្រងព័ត៌មានអញ្ជើញ / Invitation profile picture"
+            previewUrl={activePortraitUrl}
+            onFileSelected={(url) => onUpdateEventImage(url)}
+            customContainerClass={shapeFrameContainerClass}
+            previewHeaderBadge={
+              <span className={`text-[11px] font-khmer font-bold px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 ${
+                theme === 'light'
+                  ? 'bg-amber-100 text-amber-950 border-amber-300'
+                  : 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+              }`}>
+                <Sparkles className="w-3 h-3 text-amber-500" />
+                <span>រាងរូបថត ៖ {selectedShapeMeta.nameKh}</span>
+              </span>
+            }
+            helpText="រូបភាពបង្ហាញតែនៅផ្នែកខាងលើ និងចំកណ្តាលនៃលិខិតអញ្ជើញ (Placed only in the top and middle of the invitation)"
+            theme={theme}
+            customPreviewRenderer={
+              currentPortraitShape === 'heart' ? (
+                <div className="w-full h-full relative flex items-center justify-center">
+                  <svg className="w-full h-full overflow-hidden" viewBox="0 0 100 100">
+                    <defs>
+                      <clipPath id="design-preview-heart-clip">
+                        <path d="M 50,86 C 24,65 7,47 7,30 C 7,16 17,7 31,7 C 39,7 46,11 50,18 C 54,11 61,7 69,7 C 83,7 93,16 93,30 C 93,47 76,65 50,86 Z" />
+                      </clipPath>
+                    </defs>
+                    <g clipPath="url(#design-preview-heart-clip)">
+                      <image
+                        href={activePortraitUrl}
+                        xlinkHref={activePortraitUrl}
+                        width="100"
+                        height="100"
+                        preserveAspectRatio="xMidYMid slice"
+                        style={{
+                          transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
+                          transformOrigin: '50% 50%',
+                          transformBox: 'fill-box',
+                        }}
+                      />
+                    </g>
+                    <path
+                      d="M 50,86 C 24,65 7,47 7,30 C 7,16 17,7 31,7 C 39,7 46,11 50,18 C 54,11 61,7 69,7 C 83,7 93,16 93,30 C 93,47 76,65 50,86 Z"
+                      fill="none"
+                      stroke="#f59e0b"
+                      strokeWidth="1.5"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
+              ) : currentPortraitShape === 'oval' ? (
+                <div className="w-full h-full relative flex items-center justify-center">
+                  <svg className="w-full h-full overflow-hidden" viewBox="0 0 100 134">
+                    <defs>
+                      <clipPath id="design-preview-oval-clip">
+                        <ellipse cx="50" cy="67" rx="44" ry="61" />
+                      </clipPath>
+                    </defs>
+                    <g clipPath="url(#design-preview-oval-clip)">
+                      <image
+                        href={activePortraitUrl}
+                        xlinkHref={activePortraitUrl}
+                        width="100"
+                        height="134"
+                        preserveAspectRatio="xMidYMid slice"
+                        style={{
+                          transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
+                          transformOrigin: '50% 50%',
+                          transformBox: 'fill-box',
+                        }}
+                      />
+                    </g>
+                    <ellipse
+                      cx="50"
+                      cy="67"
+                      rx="44"
+                      ry="61"
+                      fill="none"
+                      stroke="#f59e0b"
+                      strokeWidth="1.5"
+                    />
+                  </svg>
+                </div>
+              ) : currentPortraitShape === 'capsule' ? (
+                <div className="w-full h-full relative flex items-center justify-center">
+                  <svg className="w-full h-full overflow-hidden" viewBox="0 0 100 150">
+                    <defs>
+                      <clipPath id="design-preview-capsule-clip">
+                        <path d="M 50,6 L 92,50 L 92,100 L 50,144 L 8,100 L 8,50 Z" />
+                      </clipPath>
+                    </defs>
+                    <g clipPath="url(#design-preview-capsule-clip)">
+                      <image
+                        href={activePortraitUrl}
+                        xlinkHref={activePortraitUrl}
+                        width="100"
+                        height="150"
+                        preserveAspectRatio="xMidYMid slice"
+                        style={{
+                          transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
+                          transformOrigin: '50% 50%',
+                          transformBox: 'fill-box',
+                        }}
+                      />
+                    </g>
+                    <path
+                      d="M 50,6 L 92,50 L 92,100 L 50,144 L 8,100 L 8,50 Z"
+                      fill="none"
+                      stroke="#f59e0b"
+                      strokeWidth="1.5"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
+              ) : undefined
+            }
+            previewImgStyle={{
+              transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
+              transformOrigin: 'center center',
+            }}
+            extraControls={
+              <div className={`mt-2.5 pt-3 border-t space-y-3 ${
+                theme === 'light' ? 'border-amber-200/80' : 'border-amber-500/20'
+              }`}>
+                {/* Quick Frame Shape Switcher & Zoom Controls Header */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className={`text-xs font-bold font-khmer ${theme === 'light' ? 'text-amber-950' : 'text-amber-200'}`}>
+                    ពង្រីក / បង្រួម និងតម្រឹមរូបភាពឱ្យសមនឹងស៊ុម (Zoom &amp; Fit to Frame Shape):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateConfig('portrait_zoom', 1);
+                      onUpdateConfig('portrait_offset_x', 0);
+                      onUpdateConfig('portrait_offset_y', 0);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-khmer font-bold border transition-all active:scale-95 cursor-pointer ${
+                      theme === 'light'
+                        ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-300'
+                        : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/30'
+                    }`}
+                  >
+                    កំណត់ដើមវិញ (Reset 100%)
+                  </button>
+                </div>
+
+                {/* Zoom In / Zoom Out Controls */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-khmer">
+                    <span className={theme === 'light' ? 'text-amber-900 font-semibold' : 'text-amber-300/90 font-semibold'}>
+                      ពង្រីក / បង្រួម (Zoom In / Out):
+                    </span>
+                    <span className="font-mono font-bold text-amber-500">
+                      {Math.round(portraitZoom * 100)}%
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateConfig('portrait_zoom', clampZoom(portraitZoom - 0.1))}
+                      className={`px-2.5 py-1.5 rounded-xl border font-bold text-xs transition-all active:scale-95 cursor-pointer ${
+                        theme === 'light'
+                          ? 'bg-white hover:bg-amber-50 text-amber-950 border-amber-300'
+                          : 'bg-black/60 hover:bg-white/10 text-amber-200 border-amber-500/30'
+                      }`}
+                      title="បង្រួមរូបភាព (Zoom Out)"
+                    >
+                      − បង្រួម
+                    </button>
+                    <input
+                      type="range"
+                      min="0.5"
+                      max="3"
+                      step="0.05"
+                      value={portraitZoom}
+                      onChange={(e) => onUpdateConfig('portrait_zoom', parseFloat(e.target.value))}
+                      className="flex-1 accent-amber-500 h-2 bg-neutral-200 dark:bg-neutral-800 rounded-lg cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => onUpdateConfig('portrait_zoom', clampZoom(portraitZoom + 0.1))}
+                      className={`px-2.5 py-1.5 rounded-xl border font-bold text-xs transition-all active:scale-95 cursor-pointer ${
+                        theme === 'light'
+                          ? 'bg-white hover:bg-amber-50 text-amber-950 border-amber-300'
+                          : 'bg-black/60 hover:bg-white/10 text-amber-200 border-amber-500/30'
+                      }`}
+                      title="ពង្រីករូបភាព (Zoom In)"
+                    >
+                      + ពង្រីក
+                    </button>
+                  </div>
+                </div>
+
+                {/* Horizontal & Vertical Position Sliders */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-khmer">
+                      <span className={theme === 'light' ? 'text-neutral-700' : 'text-amber-200/80'}>
+                        រំកិលឆ្វេង / ស្ដាំ (Left / Right):
+                      </span>
+                      <span className="font-mono text-[10px] text-amber-500">{portraitOffsetX}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="-50"
+                      max="50"
+                      step="1"
+                      value={portraitOffsetX}
+                      onChange={(e) => onUpdateConfig('portrait_offset_x', parseInt(e.target.value, 10))}
+                      className="w-full accent-amber-500 h-1.5 bg-neutral-200 dark:bg-neutral-800 rounded-lg cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-khmer">
+                      <span className={theme === 'light' ? 'text-neutral-700' : 'text-amber-200/80'}>
+                        រំកិលលើ / ក្រោម (Up / Down):
+                      </span>
+                      <span className="font-mono text-[10px] text-amber-500">{portraitOffsetY}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="-50"
+                      max="50"
+                      step="1"
+                      value={portraitOffsetY}
+                      onChange={(e) => onUpdateConfig('portrait_offset_y', parseInt(e.target.value, 10))}
+                      className="w-full accent-amber-500 h-1.5 bg-neutral-200 dark:bg-neutral-800 rounded-lg cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                {/* Direct Photo Frame Shape Selector inside this card */}
+                <div className="space-y-2 pt-2 border-t border-amber-500/20">
+                  <div className="flex items-center justify-between">
+                    <span className={`text-xs font-bold font-khmer ${theme === 'light' ? 'text-amber-950' : 'text-amber-200'}`}>
+                      រាងរូបថតគូស្នេហ៍ (Photo Frame Shape):
+                    </span>
+                    <span className="text-[10px] font-khmer opacity-75">ជ្រើសរើសទម្រង់ស៊ុមរូបថត</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {PORTRAIT_SHAPE_PRESETS.map((shape) => {
+                      const isSelected = currentPortraitShape === shape.id;
+                      const khmerTitle = shape.nameKh.split(' (')[0];
+                      return (
+                        <button
+                          key={`picker-shape-${shape.id}`}
+                          type="button"
+                          onClick={() => onUpdateConfig('portrait_shape', shape.id)}
+                          className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-1.5 active:scale-95 cursor-pointer ${
+                            isSelected
+                              ? 'border-amber-400 ring-2 ring-amber-400/40 font-bold bg-amber-400/20 ' +
+                                (theme === 'light' ? 'text-amber-950' : 'text-amber-300')
+                              : theme === 'light'
+                              ? 'bg-white border-amber-200 text-neutral-800 hover:border-amber-400 hover:bg-amber-50/50'
+                              : 'bg-black/40 border-white/10 text-amber-100 hover:border-amber-400/40'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5 w-full">
+                            <span className="text-xs font-khmer font-bold truncate">{khmerTitle}</span>
+                            {shape.id === 'heart' ? (
+                              <svg className="w-4 h-4 text-amber-400 fill-amber-400/25 stroke-current shrink-0" viewBox="0 0 24 24">
+                                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" strokeWidth="0.8" />
+                              </svg>
+                            ) : shape.id === 'circle' ? (
+                              <svg className="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24">
+                                <circle cx="12" cy="12" r="9" className="fill-amber-400/25 stroke-current" strokeWidth="2.2" />
+                              </svg>
+                            ) : shape.id === 'oval' ? (
+                              <svg className="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24">
+                                <ellipse cx="12" cy="12" rx="6.5" ry="10" className="fill-amber-400/25 stroke-current" strokeWidth="0.8" />
+                              </svg>
+                            ) : shape.id === 'capsule' ? (
+                              <svg className="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24">
+                                <path d="M12 2L20 9.5L20 14.5L12 22L4 14.5L4 9.5Z" className="fill-amber-400/25 stroke-current" strokeWidth="0.8" strokeLinejoin="round" />
+                              </svg>
+                            ) : shape.id === 'arch' ? (
+                              <svg className="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24">
+                                <path d="M5 11a7 7 0 0 1 14 0v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-9Z" className="fill-amber-400/25 stroke-current" strokeWidth="2.2" />
+                              </svg>
+                            ) : shape.id === 'leaf' ? (
+                              <svg className="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24">
+                                <path d="M5 13C5 6.925 9.925 2 16 2h3a3 3 0 0 1 3 3v6c0 6.075-4.925 11-11 11H8a3 3 0 0 1-3-3v-6Z" className="fill-amber-400/25 stroke-current" strokeWidth="2.2" />
+                              </svg>
+                            ) : shape.id === 'square' ? (
+                              <svg className="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24">
+                                <rect x="4" y="4" width="16" height="16" rx="2" className="fill-amber-400/25 stroke-current" strokeWidth="2.2" />
+                              </svg>
+                            ) : (
+                              <svg className="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24">
+                                <rect x="3" y="5" width="18" height="14" rx="4" className="fill-amber-400/25 stroke-current" strokeWidth="2.2" />
+                              </svg>
+                            )}
+                          </div>
+                          <span className="text-[10px] font-khmer opacity-70 leading-tight">
+                            {shape.desc}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            }
+          />
+        );
+      })()}
 
       {/* 4. ការរចនាស៊ុមស្លាកឈ្មោះភ្ញៀវ (Guest Name Label & Frame Design) */}
       <div className={`p-4 rounded-2xl border space-y-3.5 ${
@@ -1765,7 +2052,7 @@ export default function DesignSettingsSection({
 
             {/* Custom Background Upload / File Picker */}
             <DesignFilePicker
-              label="ឬបញ្ចូលរូបភាពកណ្ដាលធៀបផ្ទាល់ខ្លួន (Custom Upload for Middle Card)"
+              label="ផ្ទៃខាងក្រោយការអញ្ជើញ / Invitation background"
               previewUrl={currentBackground || rawMiddleBackground}
               onFileSelected={(url) => {
                 onUpdateConfig('main_background', url);

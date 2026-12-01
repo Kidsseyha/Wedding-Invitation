@@ -4003,16 +4003,14 @@ export function KhmerRoyalModernWeddingCover({
         color: '#701a2b',
       }}
     >
-      {/* Subtle Colonnade / Couple Portrait Background Texture */}
+      {/* Subtle Colonnade Background Texture */}
       {(() => {
         const isValid = (u?: string) =>
           Boolean(u) &&
           !['', 'none', 'null', 'undefined', 'false'].includes(String(u).trim().toLowerCase()) &&
           !String(u).includes('free-background') &&
           !String(u).includes('white_arch_columns');
-        const customModernBg = isValid(eventImage)
-          ? eventImage!
-          : isValid(coverBackground)
+        const customModernBg = isValid(coverBackground)
           ? coverBackground!
           : '/assets/images/white_arch_columns_wedding_cover_1790394461049.jpg';
         return (

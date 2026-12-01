@@ -97,6 +97,9 @@ export interface TemplateConfig {
   bride_name_kh?: string;
   bride_name_en?: string;
   portrait_shape?: 'circle' | 'rounded' | 'arch' | 'oval' | 'heart' | 'capsule' | 'leaf' | 'square';
+  portrait_zoom?: number;
+  portrait_offset_x?: number;
+  portrait_offset_y?: number;
   title_text_shape?: 'straight' | 'arch-up' | 'arch-down' | 'wave';
   details_background: string;
   image?: string;

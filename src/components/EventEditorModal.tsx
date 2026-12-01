@@ -621,6 +621,9 @@ export default function EventEditorModal({
       'cover_en_name_color',
       'cover_en_font_family',
       'portrait_shape',
+      'portrait_zoom',
+      'portrait_offset_x',
+      'portrait_offset_y',
       'cover_monogram_color',
       'cover_monogram_font_size',
       'cover_monogram_font_family',
@@ -1218,7 +1221,7 @@ export default function EventEditorModal({
       config: {
         ...templateSample.config,
         image: resolvedPortrait,
-        cover_background: p.coverImage || templateSample.config?.cover_background,
+        cover_background: templateSample.config?.cover_background || p.coverImage,
         // Preserve user's existing customized bank/KHQR credentials if already present
         bankInfo: formData.config.bankInfo?.accountNumber || formData.config.bankInfo?.accountName
           ? formData.config.bankInfo
@@ -1324,13 +1327,23 @@ export default function EventEditorModal({
     try {
       setIsSaving(true);
       const timestamp = new Date().toISOString();
-      const updated: WeddingEvent = sanitizeWeddingEvent({
+      const baseFormData = {
+        ...latestFormDataRef.current,
         ...formData,
-        id: getScopedEventId(formData.id || 'cmgrawhnk0003le0434762j7n', effectiveScope),
+        config: {
+          ...formData.config,
+          ...latestConfigRef.current,
+        },
+      };
+      const updated: WeddingEvent = sanitizeWeddingEvent({
+        ...baseFormData,
+        id: getScopedEventId(baseFormData.id || 'cmgrawhnk0003le0434762j7n', effectiveScope),
         ...(effectiveScope !== 'guest_public' ? { ownerId: effectiveScope } : {}),
         eventType: currentTemplateType,
         updatedAt: timestamp,
       });
+      latestFormDataRef.current = updated;
+      latestConfigRef.current = updated.config;
 
       // 1. Save to Firestore + Server API in parallel via parent onSave (returns confirmed DB state)
       const savedResult = await onSave(updated, false);
@@ -2032,6 +2045,47 @@ export default function EventEditorModal({
                       formData={formData}
                       onUpdateFormData={updates => setFormData(prev => ({ ...prev, ...updates }))}
                       onUpdateConfig={handleUpdateConfig}
+                      onUpdateEventImage={async (url) => {
+                        const baseEvent = latestFormDataRef.current;
+                        const baseConfig = latestConfigRef.current;
+                        const updatedEvent: WeddingEvent = sanitizeWeddingEvent({
+                          ...baseEvent,
+                          id: getScopedEventId(baseEvent.id || 'cmgrawhnk0003le0434762j7n', effectiveScope),
+                          ...(effectiveScope !== 'guest_public' ? { ownerId: effectiveScope } : {}),
+                          image: url,
+                          cover_image: url,
+                          config: {
+                            ...baseConfig,
+                            image: url,
+                          },
+                          eventType: currentTemplateType,
+                          updatedAt: new Date().toISOString(),
+                        });
+                        latestFormDataRef.current = updatedEvent;
+                        latestConfigRef.current = updatedEvent.config;
+                        setFormData(updatedEvent);
+                        await onSave(updatedEvent, false);
+                      }}
+                      onUpdateCoverBackground={async (url) => {
+                        const baseEvent = latestFormDataRef.current;
+                        const baseConfig = latestConfigRef.current;
+                        const updatedEvent: WeddingEvent = sanitizeWeddingEvent({
+                          ...baseEvent,
+                          id: getScopedEventId(baseEvent.id || 'cmgrawhnk0003le0434762j7n', effectiveScope),
+                          ...(effectiveScope !== 'guest_public' ? { ownerId: effectiveScope } : {}),
+                          config: {
+                            ...baseConfig,
+                            cover_background: url,
+                            hide_cover_background: false,
+                          },
+                          eventType: currentTemplateType,
+                          updatedAt: new Date().toISOString(),
+                        });
+                        latestFormDataRef.current = updatedEvent;
+                        latestConfigRef.current = updatedEvent.config;
+                        setFormData(updatedEvent);
+                        await onSave(updatedEvent, false);
+                      }}
                       theme={theme}
                       onSave={handleSaveAll}
                     />

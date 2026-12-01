@@ -426,13 +426,6 @@ export default function EventTypeModal({
           updatedAt: new Date().toISOString(),
         };
     
-    // Set a loading/saving toast message
-    setSuccessToast(
-      language === 'kh'
-        ? `កំពុងផ្លាស់ប្តូរទៅកាន់ "${preset.titleKh}"...`
-        : `Switching to "${preset.titleEn}"...`
-    );
-
     try {
       localStorage.setItem(getUserStorageKey('wedding_custom_event_data', effectiveScope), JSON.stringify(freshPresetEvent));
       localStorage.setItem(getUserStorageKey(`wedding_template_saved_${preset.sampleEvent.id}`, effectiveScope), JSON.stringify(freshPresetEvent));
@@ -443,26 +436,19 @@ export default function EventTypeModal({
       localStorage.setItem(getUserStorageKey('wedding_last_template_type', effectiveScope), preset.type);
     } catch (e) {}
 
-    // Save the event data completely to server/localStorage/Firebase
-    await onApplyTemplate(freshPresetEvent);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('type', preset.type);
+      url.searchParams.set('id', scopedEventId);
+      window.history.replaceState({}, '', url.toString());
+    } catch (e) {}
 
-    setSuccessToast(
-      language === 'kh'
-        ? `បានផ្លាស់ប្តូរទៅកាន់ "${preset.titleKh}" ដោយជោគជ័យ!`
-        : `Successfully switched to "${preset.titleEn}"!`
-    );
-
-    setTimeout(() => {
-      setSuccessToast(null);
-      onClose();
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.set('type', preset.type);
-        url.searchParams.set('id', scopedEventId);
-        window.history.replaceState({}, '', url.toString());
-      } catch (e) {}
-      window.location.reload();
-    }, 600);
+    // Apply immediately to React state and sync to server/Firestore in the background
+    setSuccessToast(null);
+    onClose();
+    void Promise.resolve(onApplyTemplate(freshPresetEvent)).catch((err) => {
+      console.warn('Background template save warning:', err);
+    });
   };
 
   const handleEdit = (preset: EventTypePreset) => {

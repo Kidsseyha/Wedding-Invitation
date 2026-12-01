@@ -3306,15 +3306,15 @@ export default function App() {
                   className={`relative mb-4 sm:mb-5 group portrait-hover-floating ${
                     portraitShape === 'heart'
                       ? 'w-[220px] sm:w-[310px] md:w-[360px] aspect-square filter drop-shadow-[0_12px_35px_rgba(245,158,11,0.45)]'
+                      : portraitShape === 'oval'
+                      ? 'w-[220px] sm:w-[300px] md:w-[350px] aspect-[3/4] filter drop-shadow-[0_14px_45px_rgba(245,158,11,0.4)]'
+                      : portraitShape === 'capsule'
+                      ? 'w-[215px] sm:w-[280px] md:w-[330px] aspect-[2/3] filter drop-shadow-[0_14px_45px_rgba(245,158,11,0.4)]'
                       : `overflow-hidden ${
                           portraitShape === 'circle'
                             ? 'w-[220px] h-[220px] sm:w-[300px] sm:h-[300px] md:w-[350px] md:h-[350px] aspect-square rounded-full border-[5px] sm:border-[6px] border-amber-400 shadow-[0_14px_50px_rgba(245,158,11,0.4)]'
                             : portraitShape === 'arch'
                             ? 'w-[240px] sm:w-[330px] md:w-[380px] aspect-[3/4] rounded-t-full rounded-b-3xl border-[5px] sm:border-[6px] border-amber-400 shadow-[0_14px_45px_rgba(245,158,11,0.35)]'
-                            : portraitShape === 'oval'
-                            ? 'w-[220px] sm:w-[300px] md:w-[350px] aspect-[3/4] rounded-[50%] border-[5px] sm:border-[6px] border-amber-400 shadow-[0_14px_45px_rgba(245,158,11,0.4)]'
-                            : portraitShape === 'capsule'
-                            ? 'w-[215px] sm:w-[280px] md:w-[330px] aspect-[3/4] rounded-full border-[5px] sm:border-[6px] border-amber-400 shadow-[0_14px_45px_rgba(245,158,11,0.4)]'
                             : portraitShape === 'leaf'
                             ? 'w-[235px] sm:w-[320px] md:w-[370px] aspect-[3/4] rounded-tl-[85px] rounded-br-[85px] rounded-tr-3xl rounded-bl-3xl sm:rounded-tl-[120px] sm:rounded-br-[120px] border-[5px] sm:border-[6px] border-amber-400 shadow-[0_14px_45px_rgba(245,158,11,0.35)]'
                             : portraitShape === 'square'
@@ -3334,27 +3334,103 @@ export default function App() {
                       eventName: event.name,
                     });
                     const resolvedHeroPortrait = resolveEventCoverImage(event, resolvedHeroCategory);
+                    const portraitZoom = typeof config.portrait_zoom === 'number' && !Number.isNaN(config.portrait_zoom) ? config.portrait_zoom : 1;
+                    const portraitOffsetX = typeof config.portrait_offset_x === 'number' && !Number.isNaN(config.portrait_offset_x) ? config.portrait_offset_x : 0;
+                    const portraitOffsetY = typeof config.portrait_offset_y === 'number' && !Number.isNaN(config.portrait_offset_y) ? config.portrait_offset_y : 0;
+
                     return portraitShape === 'heart' ? (
                       <div className="w-full h-full relative">
-                        <svg className="w-full h-full" viewBox="0 0 100 100">
+                        <svg className="w-full h-full overflow-hidden" viewBox="0 0 100 100">
                           <defs>
                             <clipPath id="wedding-heart-clip-direct">
                               <path d="M 50,86 C 24,65 7,47 7,30 C 7,16 17,7 31,7 C 39,7 46,11 50,18 C 54,11 61,7 69,7 C 83,7 93,16 93,30 C 93,47 76,65 50,86 Z" />
                             </clipPath>
                           </defs>
-                          <image
-                            href={resolvedHeroPortrait}
-                            xlinkHref={resolvedHeroPortrait}
-                            width="100"
-                            height="100"
-                            preserveAspectRatio="xMidYMid slice"
-                            clipPath="url(#wedding-heart-clip-direct)"
-                          />
+                          <g clipPath="url(#wedding-heart-clip-direct)">
+                            <image
+                              href={resolvedHeroPortrait}
+                              xlinkHref={resolvedHeroPortrait}
+                              width="100"
+                              height="100"
+                              preserveAspectRatio="xMidYMid slice"
+                              style={{
+                                transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
+                                transformOrigin: '50% 50%',
+                                transformBox: 'fill-box',
+                              }}
+                            />
+                          </g>
                           <path
                             d="M 50,86 C 24,65 7,47 7,30 C 7,16 17,7 31,7 C 39,7 46,11 50,18 C 54,11 61,7 69,7 C 83,7 93,16 93,30 C 93,47 76,65 50,86 Z"
                             fill="none"
                             stroke="#f59e0b"
-                            strokeWidth="5"
+                            strokeWidth="1.5"
+                            strokeLinejoin="round"
+                            className="filter drop-shadow-[0_2px_8px_rgba(245,158,11,0.6)]"
+                          />
+                        </svg>
+                      </div>
+                    ) : portraitShape === 'oval' ? (
+                      <div className="w-full h-full relative">
+                        <svg className="w-full h-full overflow-hidden" viewBox="0 0 100 134">
+                          <defs>
+                            <clipPath id="wedding-oval-clip-direct">
+                              <ellipse cx="50" cy="67" rx="44" ry="61" />
+                            </clipPath>
+                          </defs>
+                          <g clipPath="url(#wedding-oval-clip-direct)">
+                            <image
+                              href={resolvedHeroPortrait}
+                              xlinkHref={resolvedHeroPortrait}
+                              width="100"
+                              height="134"
+                              preserveAspectRatio="xMidYMid slice"
+                              style={{
+                                transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
+                                transformOrigin: '50% 50%',
+                                transformBox: 'fill-box',
+                              }}
+                            />
+                          </g>
+                          <ellipse
+                            cx="50"
+                            cy="67"
+                            rx="44"
+                            ry="61"
+                            fill="none"
+                            stroke="#f59e0b"
+                            strokeWidth="1.5"
+                            className="filter drop-shadow-[0_2px_8px_rgba(245,158,11,0.6)]"
+                          />
+                        </svg>
+                      </div>
+                    ) : portraitShape === 'capsule' ? (
+                      <div className="w-full h-full relative">
+                        <svg className="w-full h-full overflow-hidden" viewBox="0 0 100 150">
+                          <defs>
+                            <clipPath id="wedding-capsule-clip-direct">
+                              <path d="M 50,6 L 92,50 L 92,100 L 50,144 L 8,100 L 8,50 Z" />
+                            </clipPath>
+                          </defs>
+                          <g clipPath="url(#wedding-capsule-clip-direct)">
+                            <image
+                              href={resolvedHeroPortrait}
+                              xlinkHref={resolvedHeroPortrait}
+                              width="100"
+                              height="150"
+                              preserveAspectRatio="xMidYMid slice"
+                              style={{
+                                transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
+                                transformOrigin: '50% 50%',
+                                transformBox: 'fill-box',
+                              }}
+                            />
+                          </g>
+                          <path
+                            d="M 50,6 L 92,50 L 92,100 L 50,144 L 8,100 L 8,50 Z"
+                            fill="none"
+                            stroke="#f59e0b"
+                            strokeWidth="1.5"
                             strokeLinejoin="round"
                             className="filter drop-shadow-[0_2px_8px_rgba(245,158,11,0.6)]"
                           />
@@ -3373,7 +3449,11 @@ export default function App() {
                               e.currentTarget.src = fallback;
                             }
                           }}
-                          className={`w-full h-full object-cover object-center ${!isViewer ? 'group-hover:scale-105' : ''} transition-transform duration-500`}
+                          style={{
+                            transform: `translate(${portraitOffsetX}%, ${portraitOffsetY}%) scale(${portraitZoom})`,
+                            transformOrigin: 'center center',
+                          }}
+                          className="w-full h-full object-cover object-center transition-transform duration-300"
                         />
                         {/* Soft bottom edge glow */}
                         <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/30 to-transparent pointer-events-none" />
