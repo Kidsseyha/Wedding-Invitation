@@ -178,5 +178,6 @@ export interface GalleryPhotoTransform {
   offsetX?: number;
   offsetY?: number;
   fit?: 'cover' | 'contain';
+  customized?: boolean;
 }
 

@@ -8,15 +8,15 @@ import { isVideoMedia } from '../utils/videoCompressor';
 function resolvePhotoTransform(
   transforms: GalleryPhotoTransform[] | undefined,
   idx: number,
-  photoUrl?: string
-): Required<GalleryPhotoTransform> {
+  _photoUrl?: string
+): Required<Omit<GalleryPhotoTransform, 'customized'>> {
   const t = transforms?.[idx];
-  const isUploadedDataImg = typeof photoUrl === 'string' && photoUrl.startsWith('data:image/');
+  const isCustomized = t?.customized === true;
   return {
-    zoom: typeof t?.zoom === 'number' && !Number.isNaN(t.zoom) ? t.zoom : 1,
-    offsetX: typeof t?.offsetX === 'number' && !Number.isNaN(t.offsetX) ? t.offsetX : 0,
-    offsetY: typeof t?.offsetY === 'number' && !Number.isNaN(t.offsetY) ? t.offsetY : 0,
-    fit: t?.fit === 'cover' ? 'cover' : t?.fit === 'contain' || isUploadedDataImg ? 'contain' : 'cover',
+    zoom: isCustomized && typeof t?.zoom === 'number' && !Number.isNaN(t.zoom) ? t.zoom : 1,
+    offsetX: isCustomized && typeof t?.offsetX === 'number' && !Number.isNaN(t.offsetX) ? t.offsetX : 0,
+    offsetY: isCustomized && typeof t?.offsetY === 'number' && !Number.isNaN(t.offsetY) ? t.offsetY : 0,
+    fit: isCustomized && t?.fit === 'cover' ? 'cover' : 'contain',
   };
 }
 
@@ -146,29 +146,7 @@ export default function GallerySection({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedIdx, photos.length]);
 
-  const renderFitFrameButton = (idx: number) => {
-    if (!onUpdatePhotoTransform) return null;
-    const t = resolvePhotoTransform(gallery_photo_transforms, idx, photos[idx]);
-    const isCustomized = t.zoom !== 1 || t.offsetX !== 0 || t.offsetY !== 0 || t.fit === 'contain';
-    return (
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setFittingIdx(idx);
-        }}
-        className={`absolute top-2 right-2 z-20 px-2.5 py-1 rounded-lg backdrop-blur-md text-[10px] sm:text-xs font-khmer font-bold shadow-lg flex items-center gap-1 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer border ${
-          isCustomized
-            ? 'bg-amber-400 text-amber-950 border-amber-200'
-            : 'bg-black/75 hover:bg-amber-400 text-amber-300 hover:text-amber-950 border-amber-400/40'
-        }`}
-        title={language === 'kh' ? 'កែតម្រូវរូបភាពឱ្យសមនឹងស៊ុម' : 'Adjust picture to fit frame'}
-      >
-        <Sliders className="w-3 h-3 shrink-0" />
-        <span>{language === 'kh' ? 'កែស៊ុមរូប' : 'Fit Frame'}</span>
-      </button>
-    );
-  };
+  const renderFitFrameButton = (_idx: number) => null;
 
   return (
     <section id="gallery-section" className="py-10 px-3 sm:px-6 text-center">
@@ -747,17 +725,10 @@ export default function GallerySection({
           </div>
         )}
 
-        <div className="mt-5 text-center space-y-1.5">
+        <div className="mt-5 text-center">
           <p className={`text-xs ${theme === 'light' ? 'text-amber-900/80 font-medium' : 'text-neutral-400'} font-khmer`}>
             {language === 'kh' ? '🔍 ចុចលើរូបភាពដើម្បីមើលទំហំធំពេញអេក្រង់ (Click to view full size)' : '🔍 Click any photo to view full size'}
           </p>
-          {onUpdatePhotoTransform && (
-            <p className={`text-[11px] font-khmer font-semibold ${theme === 'light' ? 'text-amber-800' : 'text-amber-300/90'}`}>
-              {language === 'kh'
-                ? '💡 ប្រសិនបើរូបភាពមិនសមនឹងស៊ុម សូមចុចប៊ូតុង "កែស៊ុមរូប" នៅលើរូបនីមួយៗ ដើម្បីពង្រីក/បង្រួម ឬរំកិលរូបឱ្យសមនឹងស៊ុម'
-                : '💡 If a picture does not fit its frame, click "Fit Frame" on the corner of any photo to zoom, pan, or fit original size'}
-            </p>
-          )}
         </div>
       </motion.div>
 

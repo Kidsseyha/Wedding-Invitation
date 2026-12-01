@@ -1,5 +1,5 @@
 import { useState, useRef, type DragEvent, type ChangeEvent, type FormEvent } from 'react';
-import { Upload, Link as LinkIcon, Image as ImageIcon, Video as VideoIcon, X, Play, Film } from 'lucide-react';
+import { Upload, Link as LinkIcon, Image as ImageIcon, Video as VideoIcon, X, Play, Film, Sliders } from 'lucide-react';
 import { ThemeMode } from './ThemeToggle';
 import { compressImageFile } from '../utils/imageCompressor';
 import { compressVideoFile, isVideoMedia } from '../utils/videoCompressor';
@@ -18,6 +18,9 @@ interface ImageUploadInputProps {
   mediaFit?: 'cover' | 'contain';
   frameBadge?: string;
   preserveOriginalQuality?: boolean;
+  onToggleZoomFit?: () => void;
+  isZoomFitOpen?: boolean;
+  zoomPercentLabel?: string;
 }
 
 // Compress image via canvas or preserve original file quality & resolution
@@ -34,39 +37,7 @@ function readOriginalOrHighResImage(file: File): Promise<string> {
         reject(new Error('Failed to read image file'));
         return;
       }
-      // Keep 100% original file bytes when <= 550KB so Firestore 1MB doc limit is respected
-      if (file.size <= 550 * 1024) {
-        resolve(rawDataUrl);
-        return;
-      }
-      const img = new Image();
-      img.onload = () => {
-        const naturalW = img.naturalWidth || img.width;
-        const naturalH = img.naturalHeight || img.height;
-        const maxDim = 1800;
-        let targetW = naturalW;
-        let targetH = naturalH;
-        if (targetW > maxDim || targetH > maxDim) {
-          const ratio = Math.min(maxDim / targetW, maxDim / targetH);
-          targetW = Math.round(targetW * ratio);
-          targetH = Math.round(targetH * ratio);
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(rawDataUrl);
-          return;
-        }
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, targetW, targetH);
-        const mimeType = file.type === 'image/png' && file.size <= 800 * 1024 ? 'image/png' : 'image/jpeg';
-        resolve(canvas.toDataURL(mimeType, 0.9));
-      };
-      img.onerror = () => resolve(rawDataUrl);
-      img.src = rawDataUrl;
+      resolve(rawDataUrl);
     };
     reader.onerror = (err) => reject(err);
     reader.readAsDataURL(file);
@@ -79,14 +50,17 @@ export default function ImageUploadInput({
   onChange,
   onMultipleChange,
   multiple = false,
-  aspectRatio = 'aspect-video',
+  aspectRatio = 'auto',
   helpText,
   theme = 'dark',
   allowVideo = true,
   mediaStyle,
-  mediaFit = 'cover',
+  mediaFit = 'contain',
   frameBadge,
   preserveOriginalQuality = true,
+  onToggleZoomFit,
+  isZoomFitOpen = false,
+  zoomPercentLabel,
 }: ImageUploadInputProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [inputMode, setInputMode] = useState<'upload' | 'url'>('upload');
@@ -324,7 +298,7 @@ export default function ImageUploadInput({
         <div className={`relative rounded-xl overflow-hidden border ${
           theme === 'light' ? 'border-amber-300/80 bg-amber-50/50 shadow-sm' : 'border-amber-500/40 bg-black/60'
         } group`}>
-          <div className={`${aspectRatio} w-full flex items-center justify-center bg-neutral-950 overflow-hidden relative`}>
+          <div className={`${aspectRatio === 'auto' ? '' : aspectRatio} w-full flex items-center justify-center bg-neutral-950 overflow-hidden relative`}>
             {isVideo ? (
               <video
                 src={value}
@@ -333,7 +307,7 @@ export default function ImageUploadInput({
                 muted
                 playsInline
                 style={mediaStyle}
-                className={`w-full h-full ${mediaFit === 'contain' ? 'object-contain' : 'object-cover'} object-center transition-transform duration-150`}
+                className={`w-full ${aspectRatio === 'auto' ? 'h-auto max-h-[500px] object-contain' : `h-full ${mediaFit === 'contain' ? 'object-contain' : 'object-cover'}`} object-center transition-transform duration-150`}
               />
             ) : (
               <img
@@ -347,7 +321,7 @@ export default function ImageUploadInput({
                   }
                 }}
                 style={mediaStyle}
-                className={`w-full h-full ${mediaFit === 'contain' ? 'object-contain' : 'object-cover'} object-center transition-transform duration-150`}
+                className={`w-full ${aspectRatio === 'auto' ? 'h-auto object-contain block' : `h-full ${mediaFit === 'contain' ? 'object-contain' : 'object-cover'}`} object-center transition-transform duration-150`}
               />
             )}
 
@@ -385,6 +359,30 @@ export default function ImageUploadInput({
           >
             <Upload className="w-3.5 h-3.5 shrink-0" />
           </button>
+
+          {/* Small On-Picture Zoom & Fit Toggle Button */}
+          {onToggleZoomFit && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleZoomFit();
+              }}
+              className={`absolute top-2 left-1/2 -translate-x-1/2 z-20 px-2.5 py-1 rounded-full text-[11px] font-khmer font-bold shadow-md border transition-all hover:scale-105 active:scale-95 flex items-center gap-1.5 cursor-pointer backdrop-blur-md ${
+                isZoomFitOpen
+                  ? 'bg-amber-400 text-amber-950 border-amber-200 ring-2 ring-amber-400/40'
+                  : 'bg-black/80 hover:bg-amber-400 text-amber-300 hover:text-amber-950 border-amber-400/60'
+              }`}
+              title="កែទំហំ និងតម្រឹមរូប (Zoom & Fit)"
+              aria-label="Zoom & Fit"
+            >
+              <Sliders className="w-3 h-3 shrink-0" />
+              <span>Zoom &amp; Fit</span>
+              {zoomPercentLabel && (
+                <span className="font-mono text-[10px] opacity-90">({zoomPercentLabel})</span>
+              )}
+            </button>
+          )}
 
           {/* Direct Top-Right Delete Button Icon */}
           <button

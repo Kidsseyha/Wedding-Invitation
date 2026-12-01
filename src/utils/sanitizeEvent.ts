@@ -211,6 +211,15 @@ export function sanitizeWeddingEvent(rawEvent: any): WeddingEvent {
           }
         : {}),
       photo_gallary: photoGallary || cleanEvent.config?.photo_gallary,
+      ...(Array.isArray(cleanEvent.config?.gallery_photo_transforms)
+        ? {
+            gallery_photo_transforms: cleanEvent.config.gallery_photo_transforms.map((t) =>
+              t && t.customized === true
+                ? t
+                : { zoom: 1, offsetX: 0, offsetY: 0, fit: 'contain' as const }
+            ),
+          }
+        : {}),
       background_music: backgroundMusic,
       portrait_shape: cleanEvent.config?.portrait_shape || 'circle',
     },
