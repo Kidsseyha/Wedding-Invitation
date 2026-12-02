@@ -44,7 +44,7 @@ import {
   getUtf8ByteLength,
   enforceFirestoreEventBounds,
 } from '../utils/saveHelpers';
-import { rehydrateEventPortraitFields } from '../utils/shareMeta';
+import { rehydrateEventPortraitFields, saveEventToFirestoreRest } from '../utils/shareMeta';
 
 const USER_DATABASES_COLLECTION = 'user_databases';
 const provisionedDbIds = new Set<string>();
@@ -301,9 +301,14 @@ async function prepareFirestorePayload(
     safeEvent.config.galleryPhotos = safeEvent.config.galleryPhotos.filter(
       (p) => Boolean(p) && !(typeof p === 'string' && p.startsWith('data:video/') && p.length > 180_000)
     );
-    // Avoid duplicating 4x base64 strings in photo_gallary when galleryPhotos already holds them
+    // Avoid duplicating 4-6x base64 strings in photo_gallary when galleryPhotos already holds them
     if (safeEvent.config.photo_gallary && safeEvent.config.galleryPhotos.length > 0) {
-      const pg = safeEvent.config.photo_gallary;
+      const pg = safeEvent.config.photo_gallary as Record<string, any>;
+      (['image_1', 'image_2', 'image_3', 'image_4', 'image_5', 'image_6'] as const).forEach((k, i) => {
+        if (typeof pg[k] === 'string' && pg[k].startsWith('data:') && safeEvent.config!.galleryPhotos![i] === pg[k]) {
+          pg[k] = '';
+        }
+      });
       (['photo1', 'photo2', 'photo3', 'photo4'] as const).forEach((k, i) => {
         if (typeof pg[k] === 'string' && pg[k].startsWith('data:') && safeEvent.config!.galleryPhotos![i] === pg[k]) {
           pg[k] = '';
@@ -313,8 +318,8 @@ async function prepareFirestorePayload(
   }
 
   // Fast path: check actual UTF-8 byte length (Khmer text is 3 bytes/char)
-  if (!needsFirestoreCompaction(getUtf8ByteLength(JSON.stringify(safeEvent)), 850_000)) {
-    return safeEvent;
+  if (!needsFirestoreCompaction(getUtf8ByteLength(JSON.stringify(safeEvent)), 720_000)) {
+    return enforceFirestoreEventBounds(safeEvent, forcedOwnerId);
   }
 
   // Pass 1: Parallel downsampling of oversized image fields
@@ -950,11 +955,9 @@ export async function fetchEventFromFirebase(
             ...(options?.forceServer ? { cache: 'no-store' as RequestCache } : {}),
             ...(controller ? { signal: controller.signal } : {}),
           };
+          const queryPath = `/api/event?id=${encodeURIComponent(targetId)}${typeParam}${ownerParam}${ownerEmailParam}${cacheBust}`;
 
-          const res = await fetch(
-            `/api/event?id=${encodeURIComponent(targetId)}${typeParam}${ownerParam}${ownerEmailParam}${cacheBust}`,
-            fetchOpts
-          );
+          const res = await fetch(queryPath, fetchOpts);
           if (res.ok) {
             serverResponded = true;
             const json = await res.json();
@@ -972,6 +975,23 @@ export async function fetchEventFromFirebase(
                 if (typeJson?.success && typeJson.event && typeJson.source !== 'preset' && isBelongingToTargetOwner(typeJson.event)) {
                   return typeJson.event as WeddingEvent;
                 }
+              }
+            }
+          }
+
+          // Cross-origin fallback to live preview server when running on external static/serverless domain (e.g. Vercel)
+          const liveBackendOrigin = 'https://ais-pre-hjj7vuznhhxkva5mjjwpax-816970112678.asia-southeast1.run.app';
+          if (
+            typeof window !== 'undefined' &&
+            window.location.origin !== liveBackendOrigin &&
+            !window.location.origin.includes('ais-dev-')
+          ) {
+            const liveRes = await fetch(`${liveBackendOrigin}${queryPath}`, fetchOpts);
+            if (liveRes.ok) {
+              const liveJson = await liveRes.json();
+              if (liveJson?.success && liveJson.event && liveJson.source !== 'preset' && isBelongingToTargetOwner(liveJson.event)) {
+                serverResponded = true;
+                return liveJson.event as WeddingEvent;
               }
             }
           }
@@ -1322,6 +1342,24 @@ export async function saveEventReliable(
               lastError = error instanceof Error ? error.message : String(error);
               console.warn('Firestore write event error (handled defensively):', error);
               handleFirestoreError(error, OperationType.WRITE, `events/${safeEventId}`);
+            }
+
+            if (!firestoreOk && firebaseConfig.projectId) {
+              try {
+                const restOk = await saveEventToFirestoreRest({
+                  projectId: firebaseConfig.projectId,
+                  databaseId: firebaseConfig.firestoreDatabaseId,
+                  apiKey: firebaseConfig.apiKey,
+                  event: serverPayload as unknown as Record<string, any>,
+                  ownerId: targetDbId,
+                  ownerEmail: serverPayload.ownerEmail,
+                });
+                if (restOk) {
+                  firestoreOk = true;
+                }
+              } catch {
+                // ignore REST fallback error
+              }
             }
           };
 

@@ -195,13 +195,14 @@ export default function ShareInvitationModal({
           setCloudSyncVersion((v) => v + 1);
         }
 
-        // Push any locally customized templates that are newer or not yet saved in Firestore
-        // so Vercel /api/og, /api/og-image, and viewer pages serve the latest Main Couple Portrait.
+        // Push all locally or server-saved templates to Firestore so Vercel /api/og, /api/og-image,
+        // and viewer links always serve the exact chosen Digital Invitation template and Main Couple Portrait.
         if (isAdmin) {
           const snapshot = readShareTemplatesStorageState(effectiveScope);
           const localCandidates = [
             ...(fallbackCurrentEvent ? [fallbackCurrentEvent] : []),
             ...Object.values(snapshot.savedEventsById),
+            ...Array.from(cloudById.values()),
           ];
           const pushedIds = new Set<string>();
           for (const rawLocal of localCandidates) {
@@ -210,19 +211,14 @@ export default function ShareInvitationModal({
             if (pushedIds.has(scopedId)) continue;
             pushedIds.add(scopedId);
             const localMs = getEventTimestampMs(rawLocal);
-            const cloudMatch = cloudById.get(scopedId) || cloudById.get(rawLocal.id);
-            const cloudMs = cloudMatch ? getEventTimestampMs(cloudMatch) : 0;
-            const cloudImg = cloudMatch ? (cloudMatch.image || cloudMatch.cover_image || cloudMatch.config?.image || '') : '';
-            const localImg = rawLocal.image || rawLocal.cover_image || rawLocal.config?.image || '';
-            const needsSync = !cloudMatch || localMs > cloudMs || (Boolean(localImg) && localImg !== cloudImg);
-            if (needsSync && (localMs > 0 || Boolean(rawLocal.updatedAt))) {
+            if (localMs > 0 || Boolean(rawLocal.updatedAt) || Boolean(rawLocal.image)) {
               void saveEventReliable(
                 {
                   ...(rawLocal as WeddingEvent),
                   id: scopedId,
                   ownerId: effectiveScope,
                 },
-                { skipRestApi: true, writeTimeoutMs: 7000 }
+                { skipRestApi: false, writeTimeoutMs: 7000 }
               ).catch(() => {});
             }
           }
@@ -564,7 +560,10 @@ export default function ShareInvitationModal({
   const canSwitchToLiveOrigin = Boolean(liveAppOrigin && liveAppOrigin !== runtimeVercelOrigin);
   const [isLiveOriginReachable, setIsLiveOriginReachable] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !liveAppOrigin) return false;
-    return window.location.origin === liveAppOrigin;
+    return (
+      window.location.origin === liveAppOrigin ||
+      window.location.origin.replace('ais-dev-', 'ais-pre-') === liveAppOrigin
+    );
   });
 
   useEffect(() => {
@@ -572,14 +571,18 @@ export default function ShareInvitationModal({
       setIsLiveOriginReachable(false);
       return;
     }
-    if (typeof window !== 'undefined' && window.location.origin === liveAppOrigin) {
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.origin === liveAppOrigin ||
+        window.location.origin.replace('ais-dev-', 'ais-pre-') === liveAppOrigin)
+    ) {
       setIsLiveOriginReachable(true);
       return;
     }
     let cancelled = false;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1800);
-    fetch(`${liveAppOrigin}/api/health`, { method: 'GET', signal: controller.signal })
+    fetch('/api/health', { method: 'GET', signal: controller.signal })
       .then((res) => {
         const contentType = res.headers.get('content-type') || '';
         if (!cancelled) {
@@ -603,7 +606,9 @@ export default function ShareInvitationModal({
 
   const [shareDomainMode, setShareDomainMode] = useState<'auto' | 'preview' | 'vercel'>('auto');
   const resolvedShareDomain: 'preview' | 'vercel' =
-    shareDomainMode === 'preview' && isLiveOriginReachable
+    shareDomainMode === 'vercel'
+      ? 'vercel'
+      : (shareDomainMode === 'preview' || isLiveOriginReachable) && Boolean(liveAppOrigin)
       ? 'preview'
       : 'vercel';
   const selectedDomainOrigin =
@@ -1220,20 +1225,21 @@ Your presence will make our day truly special! 🙏✨`;
               </p>
             </div>
 
-            {/* Selected Template Pill Bar */}
+            {/* Selected Digital Invitation Template Selector */}
             <div className="pt-2.5 pb-1 shrink-0" data-testid="share-all-templates-selector">
               <div className="flex items-center justify-between gap-2 mb-1.5 px-0.5">
                 <span className={`text-[11px] font-khmer font-medium ${isLight ? 'text-amber-900/80' : 'text-amber-300/80'}`}>
-                  {language === 'kh' ? 'គំរូធៀបដែលបានជ្រើសរើស (Selected Template):' : 'Selected Template:'}
+                  {language === 'kh' ? 'ជ្រើសរើសប្រភេទធៀបឌីជីថលសម្រាប់ភ្ញៀវមើល (Choose Digital Invitation):' : 'Choose Digital Invitation Type:'}
                 </span>
-                <span className={`text-[10px] font-khmer px-2 py-0.5 rounded-full border truncate max-w-[185px] ${
+                <span className={`text-[10px] font-khmer px-2 py-0.5 rounded-full border truncate max-w-[195px] ${
                   isLight ? 'bg-amber-100/90 border-amber-300 text-amber-950 font-bold' : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
                 }`}>
                   {language === 'kh' ? selectedTemplate.titleKh : selectedTemplate.titleEn}
                 </span>
               </div>
-              <div className="grid grid-cols-1 gap-1.5 pr-0.5">
-                {[selectedTemplate].map((tpl) => {
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pr-0.5 max-h-28 overflow-y-auto">
+                {allShareTemplates.map((tpl) => {
+                  const isSelectedTpl = tpl.templateId === selectedTemplate.templateId;
                   const Icon =
                     tpl.category === 'engagement'
                       ? Sparkles
@@ -1253,21 +1259,33 @@ Your presence will make our day truly special! 🙏✨`;
                       data-template-id={tpl.templateId}
                       onClick={() => handleTemplateSelect(tpl)}
                       title={language === 'kh' ? tpl.titleKh : tpl.titleEn}
-                      className={`flex items-center justify-between gap-2 py-2 px-3 rounded-xl text-xs font-khmer font-bold transition-all border cursor-pointer ${
-                        isLight
-                          ? 'bg-amber-500 text-neutral-950 border-amber-500 shadow'
-                          : 'bg-amber-500/30 text-amber-200 border-amber-400/90 shadow-sm'
+                      className={`flex items-center justify-between gap-1.5 py-1.5 px-2.5 rounded-xl text-[11px] font-khmer transition-all border cursor-pointer ${
+                        isSelectedTpl
+                          ? isLight
+                            ? 'bg-amber-500 text-neutral-950 border-amber-600 font-bold shadow'
+                            : 'bg-amber-500/30 text-amber-200 border-amber-400/90 font-bold shadow-sm'
+                          : isLight
+                          ? 'bg-white/90 hover:bg-amber-50 text-neutral-800 border-amber-200 font-medium'
+                          : 'bg-black/50 hover:bg-amber-500/10 text-neutral-300 border-white/10 font-medium'
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {tpl.coverImage ? (
+                          <img
+                            src={tpl.coverImage}
+                            alt=""
+                            className="w-5 h-5 rounded-md object-cover object-top shrink-0 border border-amber-400/40"
+                          />
+                        ) : (
+                          <Icon className="w-3.5 h-3.5 shrink-0" />
+                        )}
                         <span className="truncate">
                           {language === 'kh'
                             ? tpl.titleKh.replace(/\s*\([^)]*\)\s*/g, '').trim()
                             : tpl.titleEn}
                         </span>
                       </div>
-                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      {isSelectedTpl && <Check className="w-3.5 h-3.5 shrink-0" />}
                     </button>
                   );
                 })}

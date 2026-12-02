@@ -11,6 +11,7 @@ import {
   fetchEventFromFirestoreRest,
   fetchShortLinkFromFirestoreRest,
   saveShortLinkToFirestoreRest,
+  saveEventToFirestoreRest,
   normalizeCategoryString,
   resolveCategoryFromHints,
   resolveEventCoverImage,
@@ -153,6 +154,17 @@ wss.on('connection', (ws: WebSocket, req) => {
 // In development, the AI Studio dev environment routes through nginx reverse proxy to port 3000.
 // In production Cloud Run deployment, Cloud Run injects PORT (e.g. 8080) and requires listening on it.
 const PORT = isProduction && process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+
+// Enable CORS for cross-origin viewer & preview requests (ais-dev, ais-pre, and Vercel)
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  next();
+});
 
 // High body limits to allow uploaded photos and base64 images
 app.use(express.json({ limit: '50mb' }));
@@ -1790,6 +1802,17 @@ app.post('/api/event', (req, res) => {
     saveEvents(events);
   }
 
+  if (rawFirebaseConfig?.projectId) {
+    saveEventToFirestoreRest({
+      projectId: rawFirebaseConfig.projectId,
+      databaseId: (rawFirebaseConfig as any).firestoreDatabaseId || '(default)',
+      apiKey: (rawFirebaseConfig as any).apiKey,
+      event: eventData,
+      ownerId: dbId || ownerId || undefined,
+      ownerEmail: eventData.ownerEmail || undefined,
+    }).catch(() => {});
+  }
+
   broadcastWebSocket({
     type: 'event:update',
     eventId,
@@ -2555,6 +2578,56 @@ async function startServer() {
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Wedding App Server with WebSocket running on http://0.0.0.0:${PORT} (${isProduction ? 'production' : 'development'})`);
+
+    // Background sync of existing disk user_databases events and short_links to Firestore REST
+    if (rawFirebaseConfig?.projectId) {
+      setTimeout(async () => {
+        try {
+          const fsProjectId = rawFirebaseConfig.projectId;
+          const fsDbId = (rawFirebaseConfig as any).firestoreDatabaseId || '(default)';
+          const fsApiKey = (rawFirebaseConfig as any).apiKey;
+          if (fs.existsSync(USER_DATABASES_DIR)) {
+            const dbDirs = fs.readdirSync(USER_DATABASES_DIR, { withFileTypes: true });
+            for (const entry of dbDirs) {
+              if (!entry.isDirectory()) continue;
+              const dbId = entry.name;
+              const eventsMap = readUserDbJson<Record<string, any>>(dbId, 'events.json', {});
+              for (const [k, ev] of Object.entries(eventsMap)) {
+                if (k.startsWith('user_') || k.startsWith('type_') || !ev || typeof ev !== 'object' || !ev.id) continue;
+                await saveEventToFirestoreRest({
+                  projectId: fsProjectId,
+                  databaseId: fsDbId,
+                  apiKey: fsApiKey,
+                  event: ev,
+                  ownerId: dbId,
+                  ownerEmail: ev.ownerEmail,
+                }).catch(() => {});
+              }
+            }
+          }
+          const shortLinksMap = getShortLinks();
+          for (const [code, rawItem] of Object.entries(shortLinksMap)) {
+            const targetUrl =
+              typeof rawItem === 'string'
+                ? rawItem
+                : rawItem && typeof (rawItem as any).url === 'string'
+                ? String((rawItem as any).url)
+                : '';
+            if (!targetUrl) continue;
+            await saveShortLinkToFirestoreRest({
+              projectId: fsProjectId,
+              databaseId: fsDbId,
+              apiKey: fsApiKey,
+              code,
+              url: targetUrl,
+              lang: 'kh',
+            }).catch(() => {});
+          }
+        } catch {
+          // ignore background sync error
+        }
+      }, 600);
+    }
   });
 
   server.on('error', (err: any) => {

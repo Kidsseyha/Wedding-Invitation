@@ -1087,3 +1087,187 @@ export async function saveShortLinkToFirestoreRest(options: {
     clearTimeout(timer);
   }
 }
+
+export function encodeFirestoreValue(val: any): Record<string, any> | undefined {
+  if (val === undefined) return undefined;
+  if (val === null) return { nullValue: null };
+  if (typeof val === 'boolean') return { booleanValue: val };
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return { nullValue: null };
+    return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+  }
+  if (typeof val === 'string') return { stringValue: val };
+  if (Array.isArray(val)) {
+    const values = val
+      .map((item) => encodeFirestoreValue(item === undefined ? null : item))
+      .filter((v): v is Record<string, any> => v !== undefined);
+    return { arrayValue: { values } };
+  }
+  if (typeof val === 'object') {
+    return { mapValue: { fields: encodeFirestoreDocumentFields(val) } };
+  }
+  return undefined;
+}
+
+export function encodeFirestoreDocumentFields(obj: Record<string, any>): Record<string, any> {
+  const fields: Record<string, any> = {};
+  if (!obj || typeof obj !== 'object') return fields;
+  for (const [key, val] of Object.entries(obj)) {
+    if (val === undefined) continue;
+    const encoded = encodeFirestoreValue(val);
+    if (encoded !== undefined) {
+      fields[key] = encoded;
+    }
+  }
+  return fields;
+}
+
+export function compactEventForFirestoreRest(rawEvent: Record<string, any>, targetDbId?: string): Record<string, any> {
+  const clone: Record<string, any> = JSON.parse(JSON.stringify(rawEvent));
+  const resolvedDbId =
+    targetDbId ||
+    resolveRecordDatabaseId({
+      ownerId: clone.ownerId,
+      ownerEmail: clone.ownerEmail,
+      eventId: clone.id,
+    });
+
+  const cleanStr = (val: unknown, maxLen: number, fallback = ''): string => {
+    if (typeof val !== 'string') return fallback;
+    const trimmed = val.trim();
+    return (trimmed || fallback).slice(0, maxLen);
+  };
+
+  clone.id = cleanStr(clone.id, 128, 'cmgrawhnk0003le0434762j7n');
+  clone.name = cleanStr(clone.name || clone.title, 300, 'សិរីមង្គលអាពាហ៍ពិពាហ៍');
+  clone.title = cleanStr(clone.title || clone.name, 300, clone.name);
+  if (clone.templateId !== undefined) clone.templateId = cleanStr(clone.templateId, 128, clone.id);
+  if (clone.eventType !== undefined) clone.eventType = cleanStr(clone.eventType, 50, 'wedding');
+  if (clone.slug !== undefined) clone.slug = cleanStr(clone.slug, 128, 'wedding-invitation');
+  if (clone.groom !== undefined) clone.groom = cleanStr(clone.groom, 200);
+  if (clone.bride !== undefined) clone.bride = cleanStr(clone.bride, 200);
+  if (clone.groom_name !== undefined) clone.groom_name = cleanStr(clone.groom_name, 200);
+  if (clone.bride_name !== undefined) clone.bride_name = cleanStr(clone.bride_name, 200);
+  if (resolvedDbId && resolvedDbId !== GUEST_PUBLIC_SCOPE) {
+    clone.ownerId = cleanStr(resolvedDbId, 128);
+  } else if (clone.ownerId !== undefined) {
+    clone.ownerId = cleanStr(clone.ownerId, 128);
+  }
+  if (clone.ownerEmail !== undefined) clone.ownerEmail = cleanStr(clone.ownerEmail, 256);
+  clone.updatedAt = cleanStr(clone.updatedAt, 64, new Date().toISOString());
+
+  // Deduplicate cover image mirrors so base64 portrait fits comfortably inside Firestore 1MB limit
+  const primaryImage =
+    (typeof clone.image === 'string' && clone.image.trim()) ||
+    (typeof clone.cover_image === 'string' && clone.cover_image.trim()) ||
+    (typeof clone.config?.image === 'string' && clone.config.image.trim()) ||
+    '';
+  if (primaryImage) {
+    clone.image = primaryImage;
+  }
+  delete clone.cover_image;
+  if (clone.config && typeof clone.config === 'object') {
+    delete clone.config.image;
+    if (clone.config.photo_gallary && typeof clone.config.photo_gallary === 'object') {
+      const pg = clone.config.photo_gallary as Record<string, any>;
+      if (Array.isArray(clone.config.galleryPhotos)) {
+        const keys = ['image_1', 'image_2', 'image_3', 'image_4', 'image_5', 'image_6'];
+        keys.forEach((k, idx) => {
+          if (typeof pg[k] === 'string' && pg[k].startsWith('data:') && clone.config.galleryPhotos[idx] === pg[k]) {
+            pg[k] = '';
+          }
+        });
+      }
+    }
+  }
+
+  // Ensure total serialized JSON size stays safely below Firestore's 1MB limit (target <= 750KB)
+  const estimateSize = (obj: any) => new TextEncoder().encode(JSON.stringify(obj)).length;
+  if (estimateSize(clone) > 750_000 && clone.config && typeof clone.config === 'object') {
+    if (clone.config.photo_gallary && typeof clone.config.photo_gallary === 'object') {
+      const pg = clone.config.photo_gallary as Record<string, any>;
+      for (const k of ['image_6', 'image_5', 'image_4', 'image_3', 'image_2', 'image_1', 'image_main']) {
+        if (typeof pg[k] === 'string' && pg[k].startsWith('data:')) {
+          pg[k] = '';
+        }
+      }
+    }
+    if (Array.isArray(clone.config.galleryPhotos)) {
+      for (let i = clone.config.galleryPhotos.length - 1; i >= 0 && estimateSize(clone) > 700_000; i--) {
+        if (typeof clone.config.galleryPhotos[i] === 'string' && clone.config.galleryPhotos[i].startsWith('data:')) {
+          clone.config.galleryPhotos[i] = '';
+        }
+      }
+    }
+  }
+
+  return clone;
+}
+
+export async function saveEventToFirestoreRest(options: {
+  projectId: string;
+  databaseId?: string;
+  event: Record<string, any>;
+  ownerId?: string | null;
+  ownerEmail?: string | null;
+  apiKey?: string;
+  timeoutMs?: number;
+}): Promise<boolean> {
+  const { projectId, databaseId = '(default)', event, ownerId, ownerEmail, apiKey, timeoutMs = 4500 } = options;
+  if (!projectId || !event || typeof event !== 'object' || !event.id) return false;
+  const eventId = String(event.id).trim();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(eventId)) return false;
+
+  const dbSegment = databaseId || '(default)';
+  const keyParam = apiKey ? `?key=${encodeURIComponent(apiKey)}` : '';
+  const targetDbId = resolveRecordDatabaseId({
+    ownerId: ownerId || event.ownerId,
+    ownerEmail: ownerEmail || event.ownerEmail,
+    eventId,
+  });
+
+  const compacted = compactEventForFirestoreRest(event, targetDbId);
+  const encodedFields = encodeFirestoreDocumentFields(compacted);
+  const baseDocsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/${encodeURIComponent(dbSegment)}/documents`;
+
+  const patchDoc = async (docPath: string, fields: Record<string, any>): Promise<boolean> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${baseDocsUrl}/${docPath}${keyParam}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields }),
+        signal: controller.signal,
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  let scopedOk = false;
+  if (targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE && /^[a-zA-Z0-9_-]{1,128}$/.test(targetDbId)) {
+    const nowIso = new Date().toISOString();
+    const userDbFields = encodeFirestoreDocumentFields({
+      id: targetDbId,
+      ownerId: targetDbId,
+      email: typeof compacted.ownerEmail === 'string' ? compacted.ownerEmail.slice(0, 256) : '',
+      status: 'active',
+      updatedAt: nowIso,
+    });
+    await patchDoc(`user_databases/${encodeURIComponent(targetDbId)}`, userDbFields);
+    scopedOk = await patchDoc(
+      `user_databases/${encodeURIComponent(targetDbId)}/events/${encodeURIComponent(eventId)}`,
+      encodedFields
+    );
+  }
+
+  const topOk = await patchDoc(`events/${encodeURIComponent(eventId)}`, encodedFields);
+  return scopedOk || topOk;
+}
+

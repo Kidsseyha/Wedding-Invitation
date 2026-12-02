@@ -1867,19 +1867,56 @@ export default function App() {
       if (effectiveShareMode || (!activeUserScope.isAuthenticated && (urlIdParam || urlTypeParam))) {
         fetchId = urlIdParam || urlTypeParam || DEFAULT_PRESET_EVENT_ID;
         targetOwnerFilter = urlOwnerParam || extractScopeFromEventId(fetchId) || '';
-        const initialPreset =
-          findTemplatePreset(stripScopedEventId(fetchId)) ||
-          (urlTypeParam ? findTemplatePreset(urlTypeParam) : undefined);
-        if (initialPreset) {
-          setEvent(
-            sanitizeWeddingEvent({
-              ...initialPreset.sampleEvent,
-              id: urlIdParam || initialPreset.sampleEvent.id,
-              templateId: initialPreset.id,
-              eventType: initialPreset.type,
-              ...(targetOwnerFilter ? { ownerId: targetOwnerFilter } : {}),
-            })
-          );
+        const lookupScope = targetOwnerFilter || scopeId;
+        const strippedFetchId = stripScopedEventId(fetchId);
+        const scopedFetchId = lookupScope ? getScopedEventId(fetchId, lookupScope) : fetchId;
+        const localShareRaw =
+          (lookupScope
+            ? localStorage.getItem(getUserStorageKey(`wedding_template_saved_${scopedFetchId}`, lookupScope)) ||
+              localStorage.getItem(getUserStorageKey(`wedding_template_saved_${strippedFetchId}`, lookupScope))
+            : null) ||
+          localStorage.getItem(getUserStorageKey(`wedding_template_saved_${fetchId}`, scopeId)) ||
+          localStorage.getItem(getUserStorageKey(`wedding_template_saved_${strippedFetchId}`, scopeId));
+
+        let hydratedFromLocalShare = false;
+        if (localShareRaw) {
+          try {
+            const parsedShareLocal = sanitizeWeddingEvent(JSON.parse(localShareRaw));
+            const expectedCategory = normalizeCategoryString(urlTypeParam || fetchId);
+            const targetIsModern = isModernWeddingEvent({ id: fetchId, name: urlTypeParam || '' });
+            const sameVariant =
+              parsedShareLocal.eventType !== 'wedding' ||
+              isModernWeddingEvent(parsedShareLocal) === targetIsModern;
+            if (
+              parsedShareLocal &&
+              sameVariant &&
+              (!urlTypeParam || parsedShareLocal.eventType === expectedCategory)
+            ) {
+              setEvent({
+                ...parsedShareLocal,
+                id: urlIdParam || parsedShareLocal.id || fetchId,
+                ...(targetOwnerFilter ? { ownerId: targetOwnerFilter } : {}),
+              });
+              hydratedFromLocalShare = true;
+            }
+          } catch {}
+        }
+
+        if (!hydratedFromLocalShare) {
+          const initialPreset =
+            findTemplatePreset(strippedFetchId) ||
+            (urlTypeParam ? findTemplatePreset(urlTypeParam) : undefined);
+          if (initialPreset) {
+            setEvent(
+              sanitizeWeddingEvent({
+                ...initialPreset.sampleEvent,
+                id: urlIdParam || initialPreset.sampleEvent.id,
+                templateId: initialPreset.id,
+                eventType: initialPreset.type,
+                ...(targetOwnerFilter ? { ownerId: targetOwnerFilter } : {}),
+              })
+            );
+          }
         }
       } else if (activeUserScope.isAuthenticated) {
         targetOwnerFilter = scopeId;

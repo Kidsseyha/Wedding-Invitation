@@ -272,7 +272,7 @@ test('Vercel Khmer font support encodes non-default &font= slug and resolves web
   assert.ok(extractedFont?.includes("'Moulpali'"));
   assert.equal(
     resolveKhmerFontFamily("'AKbalthom Kbach', 'AKbalthom-Kbach', 'Moul', serif"),
-    "'Moul', 'Moulpali', 'AKbalthom Kbach', serif"
+    "'AKbalthom Kbach', 'AKbalthom-Kbach', 'Moul', 'Moulpali', serif"
   );
 });
 
