@@ -198,19 +198,29 @@ function getSafeUserDbDir(dbId: string): string | null {
   return resolved;
 }
 
+const userDbMemoryCache = new Map<string, any>();
+
 function userDbFileExists(dbId: string, filename: string): boolean {
+  const cacheKey = `${dbId}::${filename}`;
+  if (userDbMemoryCache.has(cacheKey)) return true;
   const dir = getSafeUserDbDir(dbId);
   if (!dir) return false;
   return fs.existsSync(path.join(dir, filename));
 }
 
 function readUserDbJson<T>(dbId: string, filename: string, fallback: T): T {
+  const cacheKey = `${dbId}::${filename}`;
+  if (userDbMemoryCache.has(cacheKey)) {
+    return userDbMemoryCache.get(cacheKey) as T;
+  }
   const dir = getSafeUserDbDir(dbId);
   if (!dir) return fallback;
   const filePath = path.join(dir, filename);
   try {
     if (fs.existsSync(filePath)) {
-      return JSON.parse(fs.readFileSync(filePath, 'utf-8')) as T;
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as T;
+      userDbMemoryCache.set(cacheKey, parsed);
+      return parsed;
     }
   } catch (err) {
     console.error(`Error reading user DB file ${filePath}:`, err);
@@ -221,15 +231,21 @@ function readUserDbJson<T>(dbId: string, filename: string, fallback: T): T {
 function writeUserDbJson<T>(dbId: string, filename: string, data: T, compact = false): void {
   const dir = getSafeUserDbDir(dbId);
   if (!dir) return;
-  try {
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+  const cacheKey = `${dbId}::${filename}`;
+  userDbMemoryCache.set(cacheKey, data);
+
+  setImmediate(async () => {
+    try {
+      if (!fs.existsSync(dir)) {
+        await fs.promises.mkdir(dir, { recursive: true });
+      }
+      const latestData = userDbMemoryCache.has(cacheKey) ? userDbMemoryCache.get(cacheKey) : data;
+      const serialized = compact ? JSON.stringify(latestData) : JSON.stringify(latestData, null, 2);
+      await fs.promises.writeFile(path.join(dir, filename), serialized, 'utf-8');
+    } catch (err) {
+      console.error(`Error writing user DB file ${filename} for ${dbId}:`, err);
     }
-    const serialized = compact ? JSON.stringify(data) : JSON.stringify(data, null, 2);
-    fs.writeFileSync(path.join(dir, filename), serialized, 'utf-8');
-  } catch (err) {
-    console.error(`Error writing user DB file ${filename} for ${dbId}:`, err);
-  }
+  });
 }
 
 function ensureUserDatabaseOnDisk(account: {

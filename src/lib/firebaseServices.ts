@@ -44,7 +44,11 @@ import {
   getUtf8ByteLength,
   enforceFirestoreEventBounds,
 } from '../utils/saveHelpers';
-import { rehydrateEventPortraitFields, saveEventToFirestoreRest } from '../utils/shareMeta';
+import {
+  rehydrateEventPortraitFields,
+  saveEventToFirestoreRest,
+  isFirestoreWriteQuotaExhausted,
+} from '../utils/shareMeta';
 
 const USER_DATABASES_COLLECTION = 'user_databases';
 const provisionedDbIds = new Set<string>();
@@ -290,9 +294,6 @@ async function prepareFirestorePayload(
     }
     if (safeEvent.config && typeof safeEvent.config.image === 'string' && safeEvent.config.image.startsWith('data:image/')) {
       delete safeEvent.config.image;
-    }
-    if (!shouldSkipImageRecompression(safeEvent.image, 750_000)) {
-      safeEvent.image = await downsampleBase64Image(safeEvent.image, 1800, 1800, 0.9);
     }
   }
 
@@ -1278,93 +1279,81 @@ export async function saveEventReliable(
     : Promise.resolve();
 
   const firestorePromise: Promise<void> =
-    !IS_FIRESTORE_WRITE_DISABLED
+    !IS_FIRESTORE_WRITE_DISABLED && !isFirestoreWriteQuotaExhausted()
       ? (async () => {
-          const writeWork = async () => {
+          const timeoutMs = Math.min(options?.writeTimeoutMs ?? 2200, 2500);
+          const scopedOwner = targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE ? targetDbId : undefined;
+
+          // 1. Fast direct REST write (completes in ~90-180ms or detects HTTP 429 quota immediately without SDK retry loop)
+          const restWritePromise: Promise<boolean> = firebaseConfig.projectId
+            ? saveEventToFirestoreRest({
+                projectId: firebaseConfig.projectId,
+                databaseId: firebaseConfig.firestoreDatabaseId,
+                apiKey: firebaseConfig.apiKey,
+                event: serverPayload as unknown as Record<string, any>,
+                ownerId: targetDbId,
+                ownerEmail: serverPayload.ownerEmail,
+                timeoutMs,
+              }).catch(() => false)
+            : Promise.resolve(false);
+
+          // 2. Client SDK write (runs in background / parallel; never blocks past restWritePromise if quota is exhausted)
+          const sdkWritePromise: Promise<boolean> = (async () => {
             try {
-              markFirestoreAvailable();
-              const scopedOwner = targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE ? targetDbId : undefined;
+              if (isFirestoreWriteQuotaExhausted()) return false;
               const firestorePayload = await prepareFirestorePayload(serverPayload, scopedOwner);
+              if (isFirestoreWriteQuotaExhausted()) return false;
 
               const writePromises: Promise<boolean>[] = [];
-
               if (scopedOwner) {
-                if (!provisionedDbIds.has(scopedOwner)) {
-                  await ensureUserDatabaseInFirebase({
-                    scopeId: scopedOwner,
-                    email: serverPayload.ownerEmail,
-                    skipRestApi: true,
-                  });
-                }
-
                 const scopedRef = doc(db, USER_DATABASES_COLLECTION, scopedOwner, 'events', safeEventId);
-                const writeScoped = async () => {
-                  try {
-                    await setDoc(scopedRef, firestorePayload);
-                    return true;
-                  } catch (err: any) {
-                    // Self-heal if user_databases root doc was missing or not yet provisioned in Firestore
-                    const msg = String(err?.message || err?.code || '');
-                    if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
-                      provisionedDbIds.delete(scopedOwner);
-                      await ensureUserDatabaseInFirebase({
+                writePromises.push(
+                  (async () => {
+                    if (!provisionedDbIds.has(scopedOwner)) {
+                      void ensureUserDatabaseInFirebase({
                         scopeId: scopedOwner,
                         email: serverPayload.ownerEmail,
-                        forceSync: true,
                         skipRestApi: true,
-                      });
-                      await setDoc(scopedRef, firestorePayload);
-                      return true;
+                      }).catch(() => {});
                     }
-                    throw err;
-                  }
-                };
-                writePromises.push(writeScoped());
+                    await setDoc(scopedRef, firestorePayload);
+                    return true;
+                  })().catch(() => false)
+                );
               }
-
               if (!scopedOwner || !isGlobalSharedPresetId(safeEventId)) {
                 const docRef = doc(db, 'events', safeEventId);
                 writePromises.push(
                   setDoc(docRef, firestorePayload)
                     .then(() => true)
-                    .catch((err) => {
-                      // Only treat top-level write failure as fatal when there is no scoped DB target
-                      if (!scopedOwner) throw err;
-                      console.warn('Firestore top-level mirror notice:', err);
-                      return false;
-                    })
+                    .catch(() => false)
                 );
               }
-
               const results = await Promise.all(writePromises);
-              firestoreOk = results.some(Boolean);
+              return results.some(Boolean);
             } catch (error) {
               lastError = error instanceof Error ? error.message : String(error);
-              console.warn('Firestore write event error (handled defensively):', error);
               handleFirestoreError(error, OperationType.WRITE, `events/${safeEventId}`);
+              return false;
             }
+          })();
 
-            if (!firestoreOk && firebaseConfig.projectId) {
-              try {
-                const restOk = await saveEventToFirestoreRest({
-                  projectId: firebaseConfig.projectId,
-                  databaseId: firebaseConfig.firestoreDatabaseId,
-                  apiKey: firebaseConfig.apiKey,
-                  event: serverPayload as unknown as Record<string, any>,
-                  ownerId: targetDbId,
-                  ownerEmail: serverPayload.ownerEmail,
-                });
-                if (restOk) {
-                  firestoreOk = true;
-                }
-              } catch {
-                // ignore REST fallback error
-              }
-            }
-          };
-
-          const timeoutMs = options?.writeTimeoutMs ?? 7000;
-          await raceWithTimeout(writeWork(), timeoutMs, undefined);
+          // Resolve as soon as restWritePromise finishes (either 200 OK or 429 quota detected) or sdkWritePromise succeeds
+          const fastResult = await raceWithTimeout(
+            Promise.race([
+              restWritePromise.then((ok) => {
+                if (ok || isFirestoreWriteQuotaExhausted()) return ok;
+                return sdkWritePromise;
+              }),
+              sdkWritePromise.then((ok) => (ok ? true : restWritePromise)),
+            ]),
+            timeoutMs,
+            false
+          );
+          firestoreOk = Boolean(fastResult.value);
+          if (isFirestoreWriteQuotaExhausted()) {
+            markFirestoreUnavailable(60_000);
+          }
         })()
       : Promise.resolve();
 

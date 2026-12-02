@@ -2527,13 +2527,11 @@ export default function App() {
       setItemResilient(getUserStorageKey('wedding_custom_event_data', scopeId), serializedEvent);
       if (targetEvt.id) {
         setItemResilient(getUserStorageKey(`wedding_template_saved_${targetEvt.id}`, scopeId), serializedEvent);
-        setItemResilient(getUserStorageKey(`wedding_template_saved_${rawBaseId}`, scopeId), serializedEvent);
         try {
           localStorage.setItem(getUserStorageKey('wedding_last_active_template_id', scopeId), targetEvt.id);
         } catch {}
       }
       if (targetEvt.templateId) {
-        setItemResilient(getUserStorageKey(`wedding_template_saved_${targetEvt.templateId}`, scopeId), serializedEvent);
         try {
           localStorage.setItem(getUserStorageKey('wedding_last_active_preset_id', scopeId), targetEvt.templateId);
         } catch {}
@@ -2544,9 +2542,21 @@ export default function App() {
           localStorage.setItem(getUserStorageKey('wedding_last_template_type', scopeId), validatedType);
         } catch {}
       }
-      if (targetEvt.config) {
-        setItemResilient(getUserStorageKey('wedding_last_custom_design_config', scopeId), JSON.stringify(targetEvt.config));
-      }
+      // Defer secondary alias keys so network database save starts immediately
+      setTimeout(() => {
+        if (targetEvt.id && rawBaseId !== targetEvt.id) {
+          setItemResilient(getUserStorageKey(`wedding_template_saved_${rawBaseId}`, scopeId), serializedEvent);
+        }
+        if (targetEvt.templateId && targetEvt.templateId !== targetEvt.id && targetEvt.templateId !== rawBaseId) {
+          setItemResilient(getUserStorageKey(`wedding_template_saved_${targetEvt.templateId}`, scopeId), serializedEvent);
+        }
+        if (targetEvt.config) {
+          setItemResilient(
+            getUserStorageKey('wedding_last_custom_design_config', scopeId),
+            JSON.stringify(targetEvt.config)
+          );
+        }
+      }, 0);
     };
 
     setEvent(preparedEvent);
@@ -2565,10 +2575,10 @@ export default function App() {
     // 1. Instant per-user local cache save
     persistLocalCaches(preparedEvent);
 
-    // 2. Persist simultaneously to Firebase Firestore and Server API with exact verification
+    // 2. Persist simultaneously to Firebase Firestore and Server API, resolving immediately on first confirmed write
     const saveServerApi = async (): Promise<{ ok: boolean; persisted: boolean; event?: WeddingEvent; error?: string }> => {
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timerId = controller ? setTimeout(() => controller.abort(), 7000) : null;
+      const timerId = controller ? setTimeout(() => controller.abort(), 3500) : null;
       try {
         const response = await fetch('/api/event', {
           method: 'POST',
@@ -2597,22 +2607,44 @@ export default function App() {
       }
     };
 
-    const [firestoreResult, serverResult] = await Promise.all([
-      saveEventReliable(preparedEvent, { skipRestApi: true, writeTimeoutMs: 7000 }).catch((err) => ({
-        event: preparedEvent,
-        serverOk: false,
-        firestoreOk: false,
-        error: err instanceof Error ? err.message : String(err),
-      })),
-      saveServerApi(),
+    const serverPromise = saveServerApi();
+    const firestorePromise = saveEventReliable(preparedEvent, {
+      skipRestApi: true,
+      writeTimeoutMs: 2200,
+    }).catch((err) => ({
+      event: preparedEvent,
+      serverOk: false,
+      firestoreOk: false,
+      error: err instanceof Error ? err.message : String(err),
+    }));
+
+    // Resolve as soon as the first database leg confirms persistence; let the other finish in background
+    const fastConfirmed = await Promise.race([
+      serverPromise.then(async (srv) => {
+        if (srv.ok && srv.persisted) {
+          return { serverResult: srv, firestoreResult: null };
+        }
+        const fsRes = await firestorePromise;
+        return { serverResult: srv, firestoreResult: fsRes };
+      }),
+      firestorePromise.then(async (fsRes) => {
+        if (fsRes.firestoreOk) {
+          return { serverResult: null, firestoreResult: fsRes };
+        }
+        const srv = await serverPromise;
+        return { serverResult: srv, firestoreResult: fsRes };
+      }),
     ]);
 
-    if (!serverResult.persisted && !firestoreResult.firestoreOk) {
-      throw new Error(firestoreResult.error || serverResult.error || 'Failed to save to Database');
+    const serverResult = fastConfirmed.serverResult;
+    const firestoreResult = fastConfirmed.firestoreResult;
+
+    if (!serverResult?.persisted && !firestoreResult?.firestoreOk) {
+      throw new Error(firestoreResult?.error || serverResult?.error || 'Failed to save to Database');
     }
 
     // 3. Use directly confirmed database payload without redundant read-back round-trip
-    const confirmedSource = serverResult.ok && serverResult.event ? serverResult.event : preparedEvent;
+    const confirmedSource = serverResult?.ok && serverResult.event ? serverResult.event : preparedEvent;
     const confirmedDbEvent: WeddingEvent = sanitizeWeddingEvent({
       ...confirmedSource,
       id: confirmedSource.id || preparedEvent.id,
@@ -2625,7 +2657,6 @@ export default function App() {
     if (saveSeq === saveSeqRef.current) {
       lastSavedAtRef.current = getEventTimestampMs(confirmedDbEvent) || lastSavedAtRef.current;
       setEvent(confirmedDbEvent);
-      persistLocalCaches(confirmedDbEvent);
     }
 
     return confirmedDbEvent;

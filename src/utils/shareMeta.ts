@@ -1204,6 +1204,16 @@ export function compactEventForFirestoreRest(rawEvent: Record<string, any>, targ
   return clone;
 }
 
+let firestoreWriteQuotaExhaustedUntil = 0;
+
+export function isFirestoreWriteQuotaExhausted(): boolean {
+  return Date.now() < firestoreWriteQuotaExhaustedUntil;
+}
+
+export function markFirestoreWriteQuotaExhausted(ttlMs = 120_000): void {
+  firestoreWriteQuotaExhaustedUntil = Date.now() + ttlMs;
+}
+
 export async function saveEventToFirestoreRest(options: {
   projectId: string;
   databaseId?: string;
@@ -1213,8 +1223,9 @@ export async function saveEventToFirestoreRest(options: {
   apiKey?: string;
   timeoutMs?: number;
 }): Promise<boolean> {
-  const { projectId, databaseId = '(default)', event, ownerId, ownerEmail, apiKey, timeoutMs = 4500 } = options;
+  const { projectId, databaseId = '(default)', event, ownerId, ownerEmail, apiKey, timeoutMs = 2200 } = options;
   if (!projectId || !event || typeof event !== 'object' || !event.id) return false;
+  if (isFirestoreWriteQuotaExhausted()) return false;
   const eventId = String(event.id).trim();
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(eventId)) return false;
 
@@ -1233,6 +1244,7 @@ export async function saveEventToFirestoreRest(options: {
   )}/databases/${encodeURIComponent(dbSegment)}/documents`;
 
   const patchDoc = async (docPath: string, fields: Record<string, any>): Promise<boolean> => {
+    if (isFirestoreWriteQuotaExhausted()) return false;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -1242,6 +1254,10 @@ export async function saveEventToFirestoreRest(options: {
         body: JSON.stringify({ fields }),
         signal: controller.signal,
       });
+      if (res.status === 429) {
+        markFirestoreWriteQuotaExhausted(120_000);
+        return false;
+      }
       return res.ok;
     } catch {
       return false;
@@ -1250,24 +1266,29 @@ export async function saveEventToFirestoreRest(options: {
     }
   };
 
-  let scopedOk = false;
-  if (targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE && /^[a-zA-Z0-9_-]{1,128}$/.test(targetDbId)) {
-    const nowIso = new Date().toISOString();
-    const userDbFields = encodeFirestoreDocumentFields({
-      id: targetDbId,
-      ownerId: targetDbId,
-      email: typeof compacted.ownerEmail === 'string' ? compacted.ownerEmail.slice(0, 256) : '',
-      status: 'active',
-      updatedAt: nowIso,
-    });
-    await patchDoc(`user_databases/${encodeURIComponent(targetDbId)}`, userDbFields);
-    scopedOk = await patchDoc(
-      `user_databases/${encodeURIComponent(targetDbId)}/events/${encodeURIComponent(eventId)}`,
-      encodedFields
-    );
-  }
+  const hasValidScopedDb =
+    Boolean(targetDbId) && targetDbId !== GUEST_PUBLIC_SCOPE && /^[a-zA-Z0-9_-]{1,128}$/.test(targetDbId);
 
-  const topOk = await patchDoc(`events/${encodeURIComponent(eventId)}`, encodedFields);
+  const topPromise = patchDoc(`events/${encodeURIComponent(eventId)}`, encodedFields);
+  const scopedPromise = hasValidScopedDb
+    ? (async () => {
+        const nowIso = new Date().toISOString();
+        const userDbFields = encodeFirestoreDocumentFields({
+          id: targetDbId,
+          ownerId: targetDbId,
+          email: typeof compacted.ownerEmail === 'string' ? compacted.ownerEmail.slice(0, 256) : '',
+          status: 'active',
+          updatedAt: nowIso,
+        });
+        await patchDoc(`user_databases/${encodeURIComponent(targetDbId)}`, userDbFields);
+        return patchDoc(
+          `user_databases/${encodeURIComponent(targetDbId)}/events/${encodeURIComponent(eventId)}`,
+          encodedFields
+        );
+      })()
+    : Promise.resolve(false);
+
+  const [topOk, scopedOk] = await Promise.all([topPromise, scopedPromise]);
   return scopedOk || topOk;
 }
 
