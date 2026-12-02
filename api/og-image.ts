@@ -122,7 +122,11 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
     if (eventType) {
       const loadedCat = targetEvent
-        ? normalizeCategoryString(targetEvent.eventType || targetEvent.id || targetEvent.name)
+        ? targetEvent.eventType
+          ? normalizeCategoryString(targetEvent.eventType)
+          : targetEvent.id
+          ? normalizeCategoryString(stripScopedEventId(targetEvent.id))
+          : null
         : null;
       if (!targetEvent || (loadedCat && loadedCat !== eventType)) {
         const preset =

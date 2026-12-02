@@ -514,8 +514,33 @@ test('Birthday, Housewarming, Anniversary, and Engagement custom Main Couple Por
   }
 });
 
+test('buildInvitationMeta preserves custom event picture regardless of title keywords and extracts ownerId from scoped id', () => {
+  const origin = 'https://wedding-invitation-inky-kappa.vercel.app';
+  const preset = EVENT_PRESETS.find((p) => p.type === 'anniversary')!;
+  const scopedId = 'u_bob__custom-anniversary-01';
 
+  const meta = buildInvitationMeta({
+    event: {
+      ...preset.sampleEvent,
+      id: scopedId,
+      templateId: preset.id,
+      name: 'Our Sweet House Birthday Gathering',
+      eventType: undefined,
+      ownerId: undefined,
+      image: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/',
+      config: {
+        ...preset.sampleEvent.config,
+        image: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/',
+      },
+      updatedAt: '2026-12-01T18:00:00.000Z',
+    },
+    guestName: 'លោក បូរ៉ា',
+    queryType: 'anniversary',
+    eventId: scopedId,
+    origin,
+  });
 
-
-
-
+  assert.ok(meta.image.startsWith(`${origin}/api/og-image?`));
+  assert.ok(meta.image.includes(`id=${scopedId}`));
+  assert.ok(meta.image.includes('ownerId=u_bob'));
+});

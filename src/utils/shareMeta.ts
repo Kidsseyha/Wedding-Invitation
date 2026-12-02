@@ -1,5 +1,11 @@
 import { EVENT_PRESETS, EventTypePreset, findTemplatePreset, getCategoryCoverImage } from '../data/eventTemplates.js';
-import { GUEST_PUBLIC_SCOPE, getUserStorageKey, resolveUserScope, stripScopedEventId } from '../lib/userScope.js';
+import {
+  GUEST_PUBLIC_SCOPE,
+  extractScopeFromEventId,
+  getUserStorageKey,
+  resolveUserScope,
+  stripScopedEventId,
+} from '../lib/userScope.js';
 import { resolveRecordDatabaseId } from '../lib/userDatabase.js';
 import { decodeKhmerQueryValue } from '../lib/shareUrl.js';
 import { pickNewestDatabaseEvent } from './saveHelpers.js';
@@ -596,6 +602,11 @@ export function buildInvitationMeta(params: {
 }): InvitationMetaResult {
   const { event, guestName, queryType, eventId, origin, pageUrl } = params;
 
+  const explicitEventCategory = event?.eventType
+    ? normalizeCategoryString(event.eventType)
+    : event?.id
+    ? normalizeCategoryString(stripScopedEventId(event.id))
+    : null;
   const eventCategory = event
     ? resolveCategoryFromHints({
         eventType: event?.eventType,
@@ -611,10 +622,10 @@ export function buildInvitationMeta(params: {
     resolveCategoryFromHints({ queryType, eventId });
 
   // If queryType explicitly requests a different category than the loaded event (or no event was loaded),
-  // pull information from that specific preset or category template.
+  // pull information from that specific preset or category template, without clobbering a custom event solely on title keywords.
   let effectiveEvent = event;
   const strippedEventId = eventId ? stripScopedEventId(eventId) : '';
-  if (!effectiveEvent || (explicitCategory && eventCategory && explicitCategory !== eventCategory)) {
+  if (!effectiveEvent || (explicitCategory && explicitEventCategory && explicitCategory !== explicitEventCategory)) {
     const preset =
       (strippedEventId ? findTemplatePreset(strippedEventId) : undefined) ||
       EVENT_PRESETS.find((p) => p.type === category) ||
@@ -714,7 +725,7 @@ export function buildInvitationMeta(params: {
 
   const cleanOrigin = (origin || '').replace(/\/+$/, '');
   const resolvedEventId = String(effectiveEvent?.id || eventId || '').trim();
-  const resolvedOwnerId = String(effectiveEvent?.ownerId || '').trim();
+  const resolvedOwnerId = String(effectiveEvent?.ownerId || extractScopeFromEventId(resolvedEventId) || '').trim();
 
   let selectedImage = '';
   for (const candidate of candidateImages) {

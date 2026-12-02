@@ -657,6 +657,7 @@ export default function ShareInvitationModal({
 
   const lastFlushedSigRef = useRef<string>('');
   const activeFlushPromiseRef = useRef<Promise<void> | null>(null);
+  const [flushedUpdatedAtMap, setFlushedUpdatedAtMap] = useState<Record<string, string>>({});
 
   const flushActiveInvitationToCloud = async (force: boolean = false): Promise<void> => {
     const cleanCover = !isInvalidCoverValue(effectiveCoverImage) ? effectiveCoverImage : '';
@@ -677,8 +678,17 @@ export default function ShareInvitationModal({
           // continue with latest active template payload
         }
       }
-      const nowIso = selectedEventData?.updatedAt || new Date().toISOString();
-      const baseEvent = (selectedEventData || {}) as WeddingEvent;
+      const coverChanged =
+        Boolean(cleanCover) &&
+        cleanCover !== (selectedEventData?.image || selectedEventData?.cover_image || selectedEventData?.config?.image || '');
+      const nowIso =
+        force || coverChanged || !selectedEventData?.updatedAt
+          ? new Date().toISOString()
+          : selectedEventData.updatedAt;
+      const baseEvent = {
+        ...((selectedEventData || {}) as WeddingEvent),
+        ...(isSameTemplateAsCurrent && fallbackCurrentEvent ? (fallbackCurrentEvent as WeddingEvent) : {}),
+      } as WeddingEvent;
       const updatedConfig = {
         ...(baseEvent.config || {}),
         guest_name_font_family: activeKhmerFontFamily,
@@ -711,13 +721,22 @@ export default function ShareInvitationModal({
           getUserStorageKey(`wedding_template_type_${selectedCategory}`, effectiveScope),
           serialized
         );
+        if (isSameTemplateAsCurrent) {
+          localStorage.setItem(getUserStorageKey('wedding_custom_event_data', effectiveScope), serialized);
+        }
       } catch {
         // ignore storage quota errors
       }
+      setFlushedUpdatedAtMap((prev) => (prev[activeEventId] === nowIso ? prev : { ...prev, [activeEventId]: nowIso }));
       try {
-        await saveEventReliable(payload, { skipRestApi: false, writeTimeoutMs: 7000 });
+        const res = await saveEventReliable(payload, { skipRestApi: false, writeTimeoutMs: 7000 });
+        if (!res.firestoreOk && !res.serverOk && lastFlushedSigRef.current === flushSig) {
+          lastFlushedSigRef.current = '';
+        }
       } catch {
-        // resilient best-effort sync
+        if (lastFlushedSigRef.current === flushSig) {
+          lastFlushedSigRef.current = '';
+        }
       }
     })().finally(() => {
       if (activeFlushPromiseRef.current === work) {
@@ -738,11 +757,32 @@ export default function ShareInvitationModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, effectiveScope, activeEventId, selectedCategory, effectiveCoverImage, selectedKhmerFontSlug]);
 
-  const resolveFreshShareLink = async (): Promise<string> => {
-    const immediate = shortUrl || getInstantShareUrl(fullUrl, selectedDomainOrigin) || fullUrl;
-    void shortenUrl(fullUrl, selectedDomainOrigin);
-    void flushActiveInvitationToCloud(true);
-    return immediate;
+  const resolveFreshShareLink = async (
+    targetUrl: string = fullUrl,
+    originToUse: string = selectedDomainOrigin
+  ): Promise<string> => {
+    const withTimeout = <T,>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+      Promise.race([
+        promise,
+        new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+      ]);
+
+    const [, resolvedShort] = await Promise.all([
+      withTimeout(flushActiveInvitationToCloud(true), 4500, undefined),
+      withTimeout(shortenUrl(targetUrl, originToUse).catch(() => ''), 3000, ''),
+    ]);
+
+    const cached = getCachedShortUrl(targetUrl, originToUse);
+    const validShort =
+      resolvedShort && /\/s\/[a-zA-Z0-9_-]+(?:\?|$)/.test(resolvedShort)
+        ? resolvedShort
+        : cached;
+
+    if (validShort && targetUrl === fullUrl) {
+      setShortUrlState({ targetUrl: fullUrl, shortUrl: validShort });
+    }
+
+    return validShort || targetUrl;
   };
 
   const copyTextSync = (text: string): boolean => {
@@ -888,10 +928,12 @@ export default function ShareInvitationModal({
       event: {
         ...selectedEventData,
         id: activeEventId,
+        templateId: selectedEventData?.templateId || selectedTemplate.templateId,
         ownerId: effectiveScope !== 'guest_public' ? effectiveScope : selectedEventData?.ownerId,
         eventType: selectedCategory,
         image: effectiveCoverImage,
         cover_image: effectiveCoverImage,
+        updatedAt: flushedUpdatedAtMap[activeEventId] || selectedEventData?.updatedAt,
         config: {
           ...(selectedEventData?.config || {}),
           image: effectiveCoverImage,
@@ -930,9 +972,12 @@ export default function ShareInvitationModal({
     selectedCategory,
     selectedEventData,
     activeEventId,
+    effectiveScope,
     effectiveCoverImage,
     currentShareGuest,
     fullUrl,
+    flushedUpdatedAtMap,
+    selectedDomainOrigin,
   ]);
 
   const buildShareMessage = (linkToUse: string) => {
@@ -969,68 +1014,54 @@ Your presence will make our day truly special! 🙏✨`;
 
   const activeMessage = buildShareMessage(activeShareLink);
 
-  const handleCopyOnlyShortLink = () => {
-    const markCopied = () => {
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
-    };
+  const handleCopyOnlyShortLink = async () => {
+    if (copyingAction) return;
+    const immediateLink = shortUrl || getCachedShortUrl(fullUrl, selectedDomainOrigin) || fullUrl;
+    const syncCopied = copyTextSync(immediateLink);
 
-    const linkToCopy = shortUrl || getInstantShareUrl(fullUrl, selectedDomainOrigin) || fullUrl;
-    void shortenUrl(fullUrl, selectedDomainOrigin);
-    void flushActiveInvitationToCloud(true);
-
-    if (copyTextSync(linkToCopy)) {
-      showCopyToast(
-        language === 'kh'
-          ? `បានចម្លងតំណភ្ជាប់សំបុត្រសម្រាប់ ${displayShareGuest}!`
-          : `Copied invitation link for ${displayShareGuest}!`
-      );
-      markCopied();
-      return;
+    setCopyingAction('link');
+    try {
+      const finalLink = await resolveFreshShareLink(fullUrl, selectedDomainOrigin);
+      const copied = finalLink !== immediateLink || !syncCopied ? await copyTextReliably(finalLink) : syncCopied;
+      if (copied || syncCopied) {
+        showCopyToast(
+          language === 'kh'
+            ? `បានចម្លងតំណភ្ជាប់សំបុត្រសម្រាប់ ${displayShareGuest}!`
+            : `Copied invitation link for ${displayShareGuest}!`
+        );
+        setCopiedLink(true);
+        setTimeout(() => setCopiedLink(false), 2000);
+      }
+    } finally {
+      setCopyingAction(null);
     }
-
-    handleCopyLink(linkToCopy, displayShareGuest);
-    markCopied();
   };
 
-  const handleCopyMessage = () => {
-    const onCopied = () => {
-      setCopiedMessage(true);
-      showCopyToast(
-        language === 'kh'
-          ? `បានចម្លងសារអញ្ជើញ និងលីងសម្រាប់ ${displayShareGuest}!`
-          : `Copied invitation message & link for ${displayShareGuest}!`
-      );
-      setTimeout(() => {
-        setCopiedMessage(false);
-      }, 2500);
-    };
+  const handleCopyMessage = async () => {
+    if (copyingAction) return;
+    const immediateLink = shortUrl || getCachedShortUrl(fullUrl, selectedDomainOrigin) || fullUrl;
+    const immediateMessage = buildShareMessage(immediateLink);
+    const syncCopied = copyTextSync(immediateMessage);
 
-    const linkToCopy = shortUrl || getInstantShareUrl(fullUrl, selectedDomainOrigin) || fullUrl;
-    void shortenUrl(fullUrl, selectedDomainOrigin);
-    void flushActiveInvitationToCloud(true);
-    const messageToCopy = buildShareMessage(linkToCopy);
-
-    if (copyTextSync(messageToCopy)) {
-      onCopied();
-      return;
+    setCopyingAction('message');
+    try {
+      const finalLink = await resolveFreshShareLink(fullUrl, selectedDomainOrigin);
+      const finalMessage = buildShareMessage(finalLink);
+      const copied = finalMessage !== immediateMessage || !syncCopied ? await copyTextReliably(finalMessage) : syncCopied;
+      if (copied || syncCopied) {
+        setCopiedMessage(true);
+        showCopyToast(
+          language === 'kh'
+            ? `បានចម្លងសារអញ្ជើញ និងលីងសម្រាប់ ${displayShareGuest}!`
+            : `Copied invitation message & link for ${displayShareGuest}!`
+        );
+        setTimeout(() => {
+          setCopiedMessage(false);
+        }, 2500);
+      }
+    } finally {
+      setCopyingAction(null);
     }
-
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard
-        .writeText(messageToCopy)
-        .then(onCopied)
-        .catch(() => {
-          if (copyTextSync(messageToCopy)) {
-            onCopied();
-          }
-        });
-      return;
-    }
-
-    void copyTextReliably(messageToCopy).then((ok) => {
-      if (ok) onCopied();
-    });
   };
 
   const openPendingAwareLink = (_e: React.MouseEvent<HTMLAnchorElement>, _targetUrl: string) => {
@@ -1089,39 +1120,36 @@ Your presence will make our day truly special! 🙏✨`;
     setBatchGuests(batchGuests.filter((_, i) => i !== index));
   };
 
-  const handleCopyBatchGuestLink = (name: string) => {
+  const handleCopyBatchGuestLink = async (name: string) => {
     const cleanName = name.trim();
-    if (!cleanName) return;
+    if (!cleanName || copyingGuestKey === cleanName) return;
     const url = getPublicShareUrl(cleanName, activeEventId, selectedCategory, {
       customOrigin: selectedDomainOrigin,
       lang: targetShareLang,
       ownerId: effectiveScope,
       khFont: selectedKhmerFontSlug,
     });
-    const finalUrl = getInstantShareUrl(url, selectedDomainOrigin) || url;
-    void shortenUrl(url, selectedDomainOrigin);
-    void flushActiveInvitationToCloud(true);
+    const immediateUrl = getCachedShortUrl(url, selectedDomainOrigin) || url;
+    const syncCopied = copyTextSync(immediateUrl);
 
-    const onRowCopied = () => {
-      showCopyToast(
-        language === 'kh'
-          ? `បានចម្លងតំណភ្ជាប់សំបុត្រសម្រាប់ ${cleanName}!`
-          : `Copied invitation link for ${cleanName}!`
-      );
-      setCopiedGuestKey(cleanName);
-      setTimeout(() => {
-        setCopiedGuestKey((prev) => (prev === cleanName ? null : prev));
-      }, 2000);
-    };
-
-    if (copyTextSync(finalUrl)) {
-      onRowCopied();
-      return;
+    setCopyingGuestKey(cleanName);
+    try {
+      const finalUrl = await resolveFreshShareLink(url, selectedDomainOrigin);
+      const copied = finalUrl !== immediateUrl || !syncCopied ? await copyTextReliably(finalUrl) : syncCopied;
+      if (copied || syncCopied) {
+        showCopyToast(
+          language === 'kh'
+            ? `បានចម្លងតំណភ្ជាប់សំបុត្រសម្រាប់ ${cleanName}!`
+            : `Copied invitation link for ${cleanName}!`
+        );
+        setCopiedGuestKey(cleanName);
+        setTimeout(() => {
+          setCopiedGuestKey((prev) => (prev === cleanName ? null : prev));
+        }, 2000);
+      }
+    } finally {
+      setCopyingGuestKey((prev) => (prev === cleanName ? null : prev));
     }
-
-    void copyTextReliably(finalUrl).then((ok) => {
-      if (ok) onRowCopied();
-    });
   };
 
   // QR code encoding data: uses standard high-contrast black on white

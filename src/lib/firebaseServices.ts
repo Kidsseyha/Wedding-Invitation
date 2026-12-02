@@ -133,8 +133,6 @@ export async function ensureUserDatabaseInFirebase(account: {
       }
       console.warn(`Firestore user_databases write notice (${dbId}):`, error);
     }
-  } else {
-    provisionedDbIds.add(dbId);
   }
 
   return serverDbRecord || record;
