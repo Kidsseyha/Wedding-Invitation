@@ -66,7 +66,7 @@ import {
 } from './lib/shareUrl';
 import { Language, WeddingEvent } from './types';
 import { formatKhmerDate, formatEnDate } from './utils/khmerHelpers';
-import { getEventTimestampMs } from './utils/saveHelpers';
+import { getEventTimestampMs, pickNewestDatabaseEvent } from './utils/saveHelpers';
 import { testFirestoreConnection, auth, db } from './lib/firebase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, GoogleAuthProvider, User } from 'firebase/auth';
@@ -401,7 +401,7 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('wedding_theme', theme);
   }, [theme]);
-  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authUser, setAuthUser] = useState<User | null>(() => auth.currentUser);
   const [localAdminOverride, setLocalAdminOverride] = useState<boolean>(() => {
     return localStorage.getItem('wedding_admin_override') === 'true';
   });
@@ -1545,14 +1545,25 @@ export default function App() {
       } else if (activeUserScope.isAuthenticated) {
         targetOwnerFilter = scopeId;
         const activeTemplateId = localStorage.getItem(getUserStorageKey('wedding_last_active_template_id', scopeId));
-        const candidateId = event.id || urlIdParam || urlTypeParam || activeTemplateId || DEFAULT_PRESET_EVENT_ID;
+        const candidateId = urlIdParam || event.id || urlTypeParam || activeTemplateId || DEFAULT_PRESET_EVENT_ID;
         fetchId = getScopedEventId(candidateId, scopeId);
       } else {
         const activeTemplateId = localStorage.getItem(getUserStorageKey('wedding_last_active_template_id', scopeId));
-        fetchId = event.id || activeTemplateId || DEFAULT_PRESET_EVENT_ID;
+        fetchId = urlIdParam || event.id || urlTypeParam || activeTemplateId || DEFAULT_PRESET_EVENT_ID;
       }
 
       const templateTypeHint = urlTypeParam || event.eventType || validateCurrentTemplateType(event);
+      const explicitUrlCat = normalizeCategoryString(urlTypeParam);
+      const isMatchingRefreshCategory = (candidate: any) => {
+        if (!explicitUrlCat) return true;
+        const candidateCat = normalizeCategoryString(candidate?.eventType || stripScopedEventId(candidate?.id));
+        return !candidateCat || candidateCat === explicitUrlCat;
+      };
+      const isOwnedByRefreshScope = (candidate: any) => {
+        if (isFromShareLink || !activeUserScope.isAuthenticated) return true;
+        if (!candidate?.ownerId) return true;
+        return candidate.ownerId === scopeId || (Boolean(authUser?.uid) && candidate.ownerId === authUser?.uid);
+      };
 
       const applyDbEvent = (rawDbEvent: WeddingEvent) => {
         const sanitized = sanitizeWeddingEvent({
@@ -1580,49 +1591,87 @@ export default function App() {
         }
       };
 
-      const checkResult = await checkDatabasesAndFetchEvent(fetchId, targetOwnerFilter || undefined, {
-        templateType: templateTypeHint || undefined,
-        ownerEmail: !isFromShareLink
-          ? activeUserScope.ownerEmail || event.ownerEmail || undefined
-          : targetOwnerFilter
-          ? undefined
-          : event.ownerEmail || undefined,
-        timeoutMs: 650,
-        onFastResult: (fastEvt) => {
-          applyDbEvent(fastEvt);
-        },
-      });
-      let dbEvent = checkResult.event;
+      const ownerEmailQuery =
+        activeUserScope.isAuthenticated && !isFromShareLink && activeUserScope.ownerEmail
+          ? `&ownerEmail=${encodeURIComponent(activeUserScope.ownerEmail)}`
+          : '';
 
-      // Parallelize fallback lookups only if primary ID check returned nothing
-      if (!dbEvent && activeUserScope.isAuthenticated && !isFromShareLink) {
-        const [legacyEvent, userTemplates] = await Promise.all([
-          authUser?.uid
-            ? fetchEventFromFirebase(`event_${authUser.uid}`, undefined, {
-                includeServerApi: true,
-                forceServer: true,
-                timeoutMs: 500,
+      const shouldFetchNewestAcrossTemplates = !isFromShareLink && !urlIdParam && !urlTypeParam;
+
+      const [checkResult, ownerDefaultApiEvent, userTemplates, publicDefaultApiEvent] = await Promise.all([
+        checkDatabasesAndFetchEvent(fetchId, targetOwnerFilter || undefined, {
+          templateType: templateTypeHint || undefined,
+          ownerEmail: !isFromShareLink
+            ? activeUserScope.ownerEmail || event.ownerEmail || undefined
+            : targetOwnerFilter
+            ? undefined
+            : event.ownerEmail || undefined,
+          timeoutMs: 3500,
+          onFastResult: (fastEvt) => {
+            if (isMatchingRefreshCategory(fastEvt) && isOwnedByRefreshScope(fastEvt)) {
+              applyDbEvent(fastEvt);
+            }
+          },
+        }),
+        shouldFetchNewestAcrossTemplates && activeUserScope.isAuthenticated
+          ? fetch(`/api/event?ownerId=${encodeURIComponent(scopeId)}${ownerEmailQuery}&_t=${Date.now()}`, {
+              cache: 'no-store',
+            })
+              .then(async (r) => {
+                if (!r.ok) return null;
+                const j = await r.json();
+                return j?.success && j.event && j.source !== 'preset' ? (j.event as WeddingEvent) : null;
               })
-            : Promise.resolve(null),
-          !urlIdParam && !urlTypeParam
-            ? fetchUserTemplatesFromFirebase(scopeId, { timeoutMs: 500 })
-            : Promise.resolve([]),
-        ]);
+              .catch(() => null)
+          : Promise.resolve(null),
+        shouldFetchNewestAcrossTemplates && activeUserScope.isAuthenticated
+          ? fetchUserTemplatesFromFirebase(scopeId, { forceServer: true, timeoutMs: 3500 })
+          : Promise.resolve([] as WeddingEvent[]),
+        shouldFetchNewestAcrossTemplates && !activeUserScope.isAuthenticated
+          ? fetch(`/api/event?_t=${Date.now()}`, { cache: 'no-store' })
+              .then(async (r) => {
+                if (!r.ok) return null;
+                const j = await r.json();
+                if (j?.success && j.event && j.source !== 'preset' && (!j.event.ownerId || j.event.ownerId === GUEST_PUBLIC_SCOPE)) {
+                  return j.event as WeddingEvent;
+                }
+                return null;
+              })
+              .catch(() => null)
+          : Promise.resolve(null),
+      ]);
 
-        if (legacyEvent && (!legacyEvent.ownerId || legacyEvent.ownerId === authUser?.uid || legacyEvent.ownerId === scopeId)) {
+      const dbCandidates = [
+        checkResult.event,
+        ownerDefaultApiEvent,
+        ...userTemplates,
+        publicDefaultApiEvent,
+      ].filter((cand): cand is WeddingEvent => Boolean(cand) && isMatchingRefreshCategory(cand) && isOwnedByRefreshScope(cand));
+
+      let dbEvent: WeddingEvent | null = pickNewestDatabaseEvent<WeddingEvent>(dbCandidates);
+
+      // Legacy UID migration fallback if authenticated user's DB has no modern scoped doc yet
+      if (!dbEvent && activeUserScope.isAuthenticated && !isFromShareLink && authUser?.uid) {
+        const legacyEvent = await fetchEventFromFirebase(`event_${authUser.uid}`, undefined, {
+          includeServerApi: true,
+          forceServer: true,
+          timeoutMs: 2500,
+        });
+        if (legacyEvent && (!legacyEvent.ownerId || legacyEvent.ownerId === authUser.uid || legacyEvent.ownerId === scopeId)) {
           dbEvent = {
             ...legacyEvent,
             id: fetchId,
             ownerId: scopeId,
             ownerEmail: activeUserScope.ownerEmail || legacyEvent.ownerEmail || '',
           };
-        } else if (userTemplates.length > 0) {
-          userTemplates.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
-          dbEvent = userTemplates[0];
         }
       }
 
-      // Trigger fresh wishes, guests, and user database sync in parallel
+      if (dbEvent) {
+        applyDbEvent(dbEvent);
+      }
+
+      // Trigger fresh wishes, guests, and user database sync with resolved eventId & ownerId
       if (typeof window !== 'undefined') {
         window.dispatchEvent(
           new CustomEvent('wedding:db-refresh', {
@@ -1637,13 +1686,10 @@ export default function App() {
         loadDbUsers().catch(() => {});
       }
 
-      if (dbEvent) {
-        applyDbEvent(dbEvent);
-      }
       setRefreshValidationFeedback(
         language === 'kh'
-          ? '✓ បានផ្ទុកទំព័រឡើងវិញរួចរាល់!'
-          : '✓ Webpage reloaded!'
+          ? '✓ បានផ្ទុកទំព័រ និងទាញទិន្នន័យពី Database ឡើងវិញរួចរាល់!'
+          : '✓ Page reloaded with latest database data!'
       );
     } catch (err) {
       console.warn('Reload error:', err);
@@ -1651,7 +1697,7 @@ export default function App() {
       setIsRefreshingFromDb(false);
       refreshToastTimerRef.current = setTimeout(() => {
         setRefreshValidationFeedback(null);
-      }, 1600);
+      }, 1800);
     }
   };
 
@@ -1894,7 +1940,7 @@ export default function App() {
       const explicitUrlCat = normalizeCategoryString(urlTypeParam);
       const isMatchingUrlCategory = (candidate: any) => {
         if (!explicitUrlCat) return true;
-        const candidateCat = normalizeCategoryString(candidate?.eventType || candidate?.id || candidate?.name);
+        const candidateCat = normalizeCategoryString(candidate?.eventType || stripScopedEventId(candidate?.id));
         return !candidateCat || candidateCat === explicitUrlCat;
       };
       const isOwnedByCurrentScope = (candidate: any) => {
@@ -1902,6 +1948,7 @@ export default function App() {
         if (!candidate?.ownerId) return true;
         return candidate.ownerId === scopeId || (Boolean(authUser?.uid) && candidate.ownerId === authUser?.uid);
       };
+      let dbResolvedAtMs = 0;
 
       unsubscribeEvent = subscribeToEvent(
         fetchId,
@@ -1909,6 +1956,7 @@ export default function App() {
           if (cancelled) return;
           const incomingMs = getEventTimestampMs(fbEvent);
           if (hasSavedLocallyRef.current && incomingMs <= lastSavedAtRef.current) return;
+          if (dbResolvedAtMs > 0 && incomingMs > 0 && incomingMs < dbResolvedAtMs) return;
           if (fbEvent && isMatchingUrlCategory(fbEvent) && isOwnedByCurrentScope(fbEvent)) {
             const sanitized = sanitizeWeddingEvent({
               ...fbEvent,
@@ -1917,8 +1965,10 @@ export default function App() {
             setEvent(sanitized);
             if (!effectiveShareMode) {
               try {
+                const rawBase = sanitized.templateId || stripScopedEventId(sanitized.id || DEFAULT_PRESET_EVENT_ID);
                 localStorage.setItem(getUserStorageKey('wedding_custom_event_data', scopeId), JSON.stringify(sanitized));
                 localStorage.setItem(getUserStorageKey(`wedding_template_saved_${sanitized.id}`, scopeId), JSON.stringify(sanitized));
+                localStorage.setItem(getUserStorageKey(`wedding_template_saved_${rawBase}`, scopeId), JSON.stringify(sanitized));
               } catch {}
             }
           }
@@ -1928,29 +1978,29 @@ export default function App() {
 
     const fetchServerData = async () => {
       try {
-        const hadLocalActiveTemplate = Boolean(
-          localStorage.getItem(getUserStorageKey('wedding_last_active_template_id', scopeId)) ||
-          localStorage.getItem(getUserStorageKey('wedding_custom_event_data', scopeId))
-        );
         const ownerEmailQuery =
           activeUserScope.isAuthenticated && !effectiveShareMode && activeUserScope.ownerEmail
             ? `&ownerEmail=${encodeURIComponent(activeUserScope.ownerEmail)}`
             : '';
 
-        const isFastReloadBoot = Boolean((window as any).__FAST_RELOAD_FORCE_SERVER__);
-        if (isFastReloadBoot) {
+        if ((window as any).__FAST_RELOAD_FORCE_SERVER__) {
           (window as any).__FAST_RELOAD_FORCE_SERVER__ = false;
         }
 
-        const [primaryFbEvent, ownerDefaultApiEvent] = await Promise.all([
+        const shouldFetchNewestAcrossTemplates = !effectiveShareMode && !urlIdParam && !urlTypeParam;
+
+        const [primaryFbEvent, ownerDefaultApiEvent, userTemplates, publicDefaultApiEvent] = await Promise.all([
           fetchEventFromFirebase(fetchId, targetOwnerFilter || undefined, {
             includeServerApi: true,
-            forceServer: isFastReloadBoot,
+            forceServer: true,
+            timeoutMs: 3500,
             templateType: urlTypeParam || undefined,
             ownerEmail: !effectiveShareMode ? activeUserScope.ownerEmail || undefined : undefined,
           }),
-          activeUserScope.isAuthenticated && !effectiveShareMode && !urlIdParam && !urlTypeParam && !hadLocalActiveTemplate
-            ? fetch(`/api/event?ownerId=${encodeURIComponent(scopeId)}${ownerEmailQuery}`)
+          shouldFetchNewestAcrossTemplates && activeUserScope.isAuthenticated
+            ? fetch(`/api/event?ownerId=${encodeURIComponent(scopeId)}${ownerEmailQuery}&_t=${Date.now()}`, {
+                cache: 'no-store',
+              })
                 .then(async (r) => {
                   if (!r.ok) return null;
                   const j = await r.json();
@@ -1958,19 +2008,39 @@ export default function App() {
                 })
                 .catch(() => null)
             : Promise.resolve(null),
+          shouldFetchNewestAcrossTemplates && activeUserScope.isAuthenticated
+            ? fetchUserTemplatesFromFirebase(scopeId, { forceServer: true, timeoutMs: 3500 })
+            : Promise.resolve([] as WeddingEvent[]),
+          shouldFetchNewestAcrossTemplates && !activeUserScope.isAuthenticated
+            ? fetch(`/api/event?_t=${Date.now()}`, { cache: 'no-store' })
+                .then(async (r) => {
+                  if (!r.ok) return null;
+                  const j = await r.json();
+                  if (j?.success && j.event && j.source !== 'preset' && (!j.event.ownerId || j.event.ownerId === GUEST_PUBLIC_SCOPE)) {
+                    return j.event as WeddingEvent;
+                  }
+                  return null;
+                })
+                .catch(() => null)
+            : Promise.resolve(null),
         ]);
 
-        let fbEvent: WeddingEvent | null = primaryFbEvent;
-        if (
-          ownerDefaultApiEvent &&
-          (!fbEvent || getEventTimestampMs(ownerDefaultApiEvent) > getEventTimestampMs(fbEvent))
-        ) {
-          fbEvent = ownerDefaultApiEvent;
-        }
+        const bootCandidates = [
+          primaryFbEvent,
+          ownerDefaultApiEvent,
+          ...userTemplates,
+          publicDefaultApiEvent,
+        ].filter((cand): cand is WeddingEvent => Boolean(cand) && isMatchingUrlCategory(cand) && isOwnedByCurrentScope(cand));
+
+        let fbEvent: WeddingEvent | null = pickNewestDatabaseEvent<WeddingEvent>(bootCandidates);
 
         // Legacy Google UID migration fallback if user has no scoped doc yet
         if (!fbEvent && activeUserScope.isAuthenticated && !effectiveShareMode && authUser?.uid) {
-          const legacyEvent = await fetchEventFromFirebase(`event_${authUser.uid}`);
+          const legacyEvent = await fetchEventFromFirebase(`event_${authUser.uid}`, undefined, {
+            includeServerApi: true,
+            forceServer: true,
+            timeoutMs: 2500,
+          });
           if (legacyEvent && (!legacyEvent.ownerId || legacyEvent.ownerId === authUser.uid || legacyEvent.ownerId === scopeId)) {
             fbEvent = {
               ...legacyEvent,
@@ -1980,14 +2050,6 @@ export default function App() {
             };
           }
         }
-        // Check if user has any saved custom templates in cloud when default scoped ID is empty
-        if (!fbEvent && activeUserScope.isAuthenticated && !effectiveShareMode && !urlIdParam && !urlTypeParam) {
-          const userTemplates = await fetchUserTemplatesFromFirebase(scopeId);
-          if (userTemplates.length > 0) {
-            userTemplates.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
-            fbEvent = userTemplates[0];
-          }
-        }
 
         if (cancelled || (hasSavedLocallyRef.current && getEventTimestampMs(fbEvent) <= lastSavedAtRef.current)) return;
         if (fbEvent && isMatchingUrlCategory(fbEvent) && isOwnedByCurrentScope(fbEvent)) {
@@ -1995,6 +2057,7 @@ export default function App() {
             ...fbEvent,
             ownerId: fbEvent.ownerId || (activeUserScope.isAuthenticated && !effectiveShareMode ? scopeId : undefined),
           });
+          dbResolvedAtMs = getEventTimestampMs(sanitized) || Date.now();
           setEvent(sanitized);
           if (!effectiveShareMode) {
             try {
@@ -2023,18 +2086,26 @@ export default function App() {
           activeUserScope.isAuthenticated && !effectiveShareMode && activeUserScope.ownerEmail
             ? `&ownerEmail=${encodeURIComponent(activeUserScope.ownerEmail)}`
             : '';
-        const apiQuery = `id=${encodeURIComponent(fetchId)}${urlTypeParam ? `&type=${encodeURIComponent(urlTypeParam)}` : ''}${ownerParam}${ownerEmailParam}`;
-        const res = await fetch(`/api/event?${apiQuery}`);
+        const apiQuery = `id=${encodeURIComponent(fetchId)}${urlTypeParam ? `&type=${encodeURIComponent(urlTypeParam)}` : ''}${ownerParam}${ownerEmailParam}&_t=${Date.now()}`;
+        const res = await fetch(`/api/event?${apiQuery}`, { cache: 'no-store' });
         if (cancelled || hasSavedLocallyRef.current) return;
         if (res.ok) {
           const data = await res.json();
           if (data && data.success && data.event && data.source !== 'preset' && isMatchingUrlCategory(data.event) && isOwnedByCurrentScope(data.event)) {
             const sanitized = sanitizeWeddingEvent(data.event);
+            dbResolvedAtMs = getEventTimestampMs(sanitized) || Date.now();
             setEvent(sanitized);
             if (!effectiveShareMode) {
               try {
+                const rawBase = sanitized.templateId || stripScopedEventId(sanitized.id || DEFAULT_PRESET_EVENT_ID);
                 localStorage.setItem(getUserStorageKey('wedding_custom_event_data', scopeId), JSON.stringify(sanitized));
                 localStorage.setItem(getUserStorageKey(`wedding_template_saved_${sanitized.id}`, scopeId), JSON.stringify(sanitized));
+                localStorage.setItem(getUserStorageKey(`wedding_template_saved_${rawBase}`, scopeId), JSON.stringify(sanitized));
+                localStorage.setItem(getUserStorageKey('wedding_last_active_template_id', scopeId), sanitized.id);
+                if (sanitized.eventType) {
+                  localStorage.setItem(getUserStorageKey(`wedding_template_type_${sanitized.eventType}`, scopeId), JSON.stringify(sanitized));
+                  localStorage.setItem(getUserStorageKey('wedding_last_template_type', scopeId), sanitized.eventType);
+                }
               } catch {}
             }
             return;
@@ -2362,9 +2433,25 @@ export default function App() {
       ownerId: activeUserScope.isAuthenticated ? scopeId : updatedEvent.ownerId,
       ownerEmail: activeUserScope.isAuthenticated ? (activeUserScope.ownerEmail || authUser?.email || updatedEvent.ownerEmail || '') : updatedEvent.ownerEmail,
       eventType: validatedType,
-      updatedAt: updatedEvent.updatedAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     });
     lastSavedAtRef.current = getEventTimestampMs(preparedEvent) || Date.now();
+
+    if (typeof window !== 'undefined' && !isSharedViewer && !isFromShareLink) {
+      try {
+        const currentUrl = new URL(window.location.href);
+        if (
+          currentUrl.searchParams.has('id') ||
+          currentUrl.searchParams.has('type') ||
+          currentUrl.searchParams.has('category')
+        ) {
+          currentUrl.searchParams.set('type', validatedType);
+          currentUrl.searchParams.set('id', preparedEvent.id);
+          currentUrl.searchParams.delete('category');
+          window.history.replaceState({}, '', currentUrl.toString());
+        }
+      } catch {}
+    }
 
     const persistLocalCaches = (targetEvt: WeddingEvent) => {
       const serializedEvent = JSON.stringify(targetEvt);
@@ -2844,11 +2931,15 @@ export default function App() {
           type="button"
           disabled={isRefreshingFromDb}
           onClick={() => {
-            setIsRefreshingFromDb(true);
             if (typeof window !== 'undefined') {
-              (window as any).__FAST_RELOAD_FORCE_SERVER__ = true;
-              window.dispatchEvent(new CustomEvent('wedding:fast-page-reload'));
+              try {
+                if (window.location.hash === '#template') {
+                  window.history.replaceState({}, '', window.location.pathname + window.location.search);
+                }
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              } catch {}
             }
+            void handleRefreshFromDatabase();
           }}
           whileHover={{ scale: 1.05, y: -2 }}
           whileTap={{ scale: 0.94 }}

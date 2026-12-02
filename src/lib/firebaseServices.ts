@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  getDocsFromServer,
   deleteDoc,
   onSnapshot,
   query,
@@ -23,7 +24,15 @@ import {
   OperationType,
 } from './firebase';
 import type { WeddingEvent } from '../types';
-import { DEFAULT_PRESET_EVENT_ID, GUEST_PUBLIC_SCOPE, extractScopeFromEventId, isGlobalSharedPresetId } from './userScope';
+import {
+  DEFAULT_PRESET_EVENT_ID,
+  GUEST_PUBLIC_SCOPE,
+  extractScopeFromEventId,
+  getScopedEventId,
+  isGlobalSharedPresetId,
+  stripScopedEventId,
+} from './userScope';
+import { findTemplatePreset } from '../data/eventTemplates';
 import { getEmailDatabaseId, resolveRecordDatabaseId, type UserDatabaseRecord } from './userDatabase';
 import { compressBase64String } from '../utils/imageCompressor';
 import {
@@ -841,11 +850,13 @@ export async function fetchEventFromFirebase(
 
   const readDocFast = async (ref: ReturnType<typeof doc>): Promise<WeddingEvent | null> => {
     if (isFirestoreKnownUnavailable()) return null;
-    const effectiveFsTimeout = Math.min(branchTimeoutMs, options?.forceServer ? 2500 : 1800);
+    const effectiveFsTimeout = Math.min(branchTimeoutMs, options?.forceServer ? 3500 : 2200);
     if (options?.forceServer) {
+      let docResponded = false;
       const serverRes = await raceWithTimeout(
         getDocFromServer(ref)
           .then((snap) => {
+            docResponded = true;
             firestoreResponded = true;
             markFirestoreAvailable();
             return snap.exists() ? (rehydrateEventPortraitFields(snap.data() as WeddingEvent) as WeddingEvent) : null;
@@ -854,7 +865,24 @@ export async function fetchEventFromFirebase(
         effectiveFsTimeout,
         null as WeddingEvent | null
       );
-      return serverRes.value;
+      if (serverRes.value) {
+        return serverRes.value;
+      }
+      if (!docResponded) {
+        const fallbackRes = await raceWithTimeout(
+          getDoc(ref)
+            .then((snap) => {
+              firestoreResponded = true;
+              markFirestoreAvailable();
+              return snap.exists() ? (rehydrateEventPortraitFields(snap.data() as WeddingEvent) as WeddingEvent) : null;
+            })
+            .catch(() => null),
+          Math.min(branchTimeoutMs, 1500),
+          null as WeddingEvent | null
+        );
+        return fallbackRes.value;
+      }
+      return null;
     }
 
     const res = await raceWithTimeout(
@@ -875,7 +903,25 @@ export async function fetchEventFromFirebase(
 
   const scopedFsPromise: Promise<WeddingEvent | null> =
     !skipFirestoreReads && targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE
-      ? readDocFast(doc(db, USER_DATABASES_COLLECTION, targetDbId, 'events', targetId)).then(considerFastResult)
+      ? (async () => {
+          const directDoc = await readDocFast(doc(db, USER_DATABASES_COLLECTION, targetDbId, 'events', targetId));
+          if (directDoc) return directDoc;
+          const strippedTarget = stripScopedEventId(targetId);
+          const preset =
+            findTemplatePreset(strippedTarget) ||
+            (options?.templateType ? findTemplatePreset(options.templateType) : undefined);
+          if (preset) {
+            const altIds = Array.from(
+              new Set([preset.sampleEvent?.id, preset.id].filter((cid): cid is string => Boolean(cid) && cid !== strippedTarget))
+            );
+            for (const cid of altIds) {
+              const altScopedId = getScopedEventId(cid, targetDbId);
+              const altDoc = await readDocFast(doc(db, USER_DATABASES_COLLECTION, targetDbId, 'events', altScopedId));
+              if (altDoc) return altDoc;
+            }
+          }
+          return null;
+        })().then(considerFastResult)
       : Promise.resolve(null);
 
   const shouldSkipGlobalTopDoc = Boolean(targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE && isGlobalSharedPresetId(targetId));
@@ -1004,14 +1050,14 @@ export async function checkDatabasesAndFetchEvent(
   };
 
   const [fsStatus, healthOk, dbEvent] = await Promise.all([
-    testFirestoreConnection(Math.min(timeoutMs, 650)),
+    testFirestoreConnection(Math.min(timeoutMs, 2500)),
     checkServerHealth(),
     fetchEventFromFirebase(eventId, ownerId, {
       includeServerApi: true,
       templateType: options?.templateType,
       ownerEmail: options?.ownerEmail,
       forceServer: true,
-      timeoutMs: Math.min(timeoutMs, 800),
+      timeoutMs: Math.min(timeoutMs, 3500),
       onFastResult: options?.onFastResult,
       onSourceResolved: (info) => {
         sourceStatus = info;
@@ -1035,27 +1081,38 @@ export async function checkDatabasesAndFetchEvent(
  */
 export async function fetchUserTemplatesFromFirebase(
   ownerId: string,
-  options?: { timeoutMs?: number }
+  options?: { timeoutMs?: number; forceServer?: boolean }
 ): Promise<WeddingEvent[]> {
   if (!ownerId || ownerId === GUEST_PUBLIC_SCOPE) return [];
   const results = new Map<string, WeddingEvent>();
   const targetDbId = resolveRecordDatabaseId({ ownerId });
-  const timeoutMs = options?.timeoutMs ?? 2000;
+  const timeoutMs = options?.timeoutMs ?? (options?.forceServer ? 3500 : 2500);
+  const forceServer = Boolean(options?.forceServer);
 
   const restPromise = (async () => {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timerId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
+      const cacheBust = forceServer ? `&_t=${Date.now()}` : '';
       const res = await fetch(
-        `/api/templates?ownerId=${encodeURIComponent(ownerId)}`,
-        controller ? { signal: controller.signal } : undefined
+        `/api/templates?ownerId=${encodeURIComponent(ownerId)}${cacheBust}`,
+        {
+          ...(forceServer ? { cache: 'no-store' as RequestCache } : {}),
+          ...(controller ? { signal: controller.signal } : {}),
+        }
       );
       if (res.ok) {
         const data = await res.json();
         if (data?.success && Array.isArray(data.templates)) {
           return data.templates
             .map((t: any) => t?.event || t)
-            .filter((evt: any) => evt && evt.id && !isGlobalSharedPresetId(evt.id) && evt.ownerId === ownerId) as WeddingEvent[];
+            .filter(
+              (evt: any) =>
+                evt &&
+                evt.id &&
+                !isGlobalSharedPresetId(evt.id) &&
+                (!evt.ownerId || evt.ownerId === targetDbId || evt.ownerId === ownerId)
+            ) as WeddingEvent[];
         }
       }
     } catch {
@@ -1067,12 +1124,15 @@ export async function fetchUserTemplatesFromFirebase(
   })();
 
   const skipFsTemplates = IS_FIRESTORE_WRITE_DISABLED || isFirestoreKnownUnavailable();
-  const fsTemplateTimeoutMs = Math.min(Math.max(timeoutMs, 1800), 3000);
+  const fsTemplateTimeoutMs = Math.min(Math.max(timeoutMs, 2200), 4000);
+
+  const runDocsQuery = <T>(q: Parameters<typeof getDocs>[0]) =>
+    forceServer ? getDocsFromServer(q as any).catch(() => getDocs(q as any)) : getDocs(q as any);
 
   const subFsPromise: Promise<WeddingEvent[]> =
     !skipFsTemplates && targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE
       ? raceWithTimeout(
-          getDocs(collection(db, USER_DATABASES_COLLECTION, targetDbId, 'events'))
+          runDocsQuery(collection(db, USER_DATABASES_COLLECTION, targetDbId, 'events'))
             .then((subSnap) => {
               const list: WeddingEvent[] = [];
               subSnap.forEach((docSnap) => {
@@ -1091,7 +1151,7 @@ export async function fetchUserTemplatesFromFirebase(
 
   const topFsPromise: Promise<WeddingEvent[]> = !skipFsTemplates
     ? raceWithTimeout(
-        getDocs(query(collection(db, 'events'), where('ownerId', '==', ownerId)))
+        runDocsQuery(query(collection(db, 'events'), where('ownerId', '==', ownerId)))
           .then((snap) => {
             const list: WeddingEvent[] = [];
             snap.forEach((docSnap) => {
