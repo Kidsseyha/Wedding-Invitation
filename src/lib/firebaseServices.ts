@@ -856,7 +856,7 @@ export async function fetchEventFromFirebase(
 
   const readDocFast = async (ref: ReturnType<typeof doc>): Promise<WeddingEvent | null> => {
     if (isFirestoreKnownUnavailable()) return null;
-    const effectiveFsTimeout = Math.min(branchTimeoutMs, options?.forceServer ? 3500 : 2200);
+    const effectiveFsTimeout = Math.min(branchTimeoutMs, options?.forceServer ? 1100 : 1800);
     if (options?.forceServer) {
       let docResponded = false;
       const serverRes = await raceWithTimeout(
@@ -874,7 +874,7 @@ export async function fetchEventFromFirebase(
       if (serverRes.value) {
         return serverRes.value;
       }
-      if (!docResponded) {
+      if (!docResponded && !isFirestoreKnownUnavailable()) {
         const fallbackRes = await raceWithTimeout(
           getDoc(ref)
             .then((snap) => {
@@ -883,7 +883,7 @@ export async function fetchEventFromFirebase(
               return snap.exists() ? (rehydrateEventPortraitFields(snap.data() as WeddingEvent) as WeddingEvent) : null;
             })
             .catch(() => null),
-          Math.min(branchTimeoutMs, 1500),
+          Math.min(branchTimeoutMs, 600),
           null as WeddingEvent | null
         );
         return fallbackRes.value;
@@ -910,23 +910,26 @@ export async function fetchEventFromFirebase(
   const scopedFsPromise: Promise<WeddingEvent | null> =
     !skipFirestoreReads && targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE
       ? (async () => {
-          const directDoc = await readDocFast(doc(db, USER_DATABASES_COLLECTION, targetDbId, 'events', targetId));
-          if (directDoc) return directDoc;
           const strippedTarget = stripScopedEventId(targetId);
           const preset =
             findTemplatePreset(strippedTarget) ||
             (options?.templateType ? findTemplatePreset(options.templateType) : undefined);
-          if (preset) {
-            const altIds = Array.from(
-              new Set([preset.sampleEvent?.id, preset.id].filter((cid): cid is string => Boolean(cid) && cid !== strippedTarget))
-            );
-            for (const cid of altIds) {
-              const altScopedId = getScopedEventId(cid, targetDbId);
-              const altDoc = await readDocFast(doc(db, USER_DATABASES_COLLECTION, targetDbId, 'events', altScopedId));
-              if (altDoc) return altDoc;
-            }
-          }
-          return null;
+          const candidateScopedIds = Array.from(
+            new Set([
+              targetId,
+              ...(preset
+                ? [preset.sampleEvent?.id, preset.id]
+                    .filter((cid): cid is string => Boolean(cid) && cid !== strippedTarget)
+                    .map((cid) => getScopedEventId(cid, targetDbId))
+                : []),
+            ])
+          );
+          const docs = await Promise.all(
+            candidateScopedIds.map((scopedId) =>
+              readDocFast(doc(db, USER_DATABASES_COLLECTION, targetDbId, 'events', scopedId))
+            )
+          );
+          return pickNewestDatabaseEvent<WeddingEvent>(docs);
         })().then(considerFastResult)
       : Promise.resolve(null);
 
@@ -1007,11 +1010,20 @@ export async function fetchEventFromFirebase(
       })().then(considerFastResult)
     : Promise.resolve(null);
 
-  const [scopedDoc, topDoc, apiDoc] = await Promise.all([
-    scopedFsPromise,
-    topFsPromise,
-    serverApiPromise,
-  ]);
+  const apiDoc = await serverApiPromise;
+  let scopedDoc: WeddingEvent | null = null;
+  let topDoc: WeddingEvent | null = null;
+
+  if (apiDoc) {
+    const fsRace = await raceWithTimeout(
+      Promise.all([scopedFsPromise, topFsPromise]),
+      220,
+      [null, null] as [WeddingEvent | null, WeddingEvent | null]
+    );
+    [scopedDoc, topDoc] = fsRace.value;
+  } else {
+    [scopedDoc, topDoc] = await Promise.all([scopedFsPromise, topFsPromise]);
+  }
 
   options?.onSourceResolved?.({
     firestoreOk: firestoreResponded,
@@ -1049,12 +1061,13 @@ export async function checkDatabasesAndFetchEvent(
     onFastResult?: (event: WeddingEvent) => void;
   }
 ): Promise<DatabaseCheckResult> {
-  const timeoutMs = options?.timeoutMs ?? 4000;
+  const timeoutMs = options?.timeoutMs ?? 2500;
+  const startMs = Date.now();
   let sourceStatus = { firestoreOk: false, serverOk: false };
 
   const checkServerHealth = async (): Promise<boolean> => {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), Math.min(timeoutMs, 3500)) : null;
+    const timer = controller ? setTimeout(() => controller.abort(), Math.min(timeoutMs, 1500)) : null;
     try {
       const res = await fetch(`/api/health?_t=${Date.now()}`, {
         cache: 'no-store',
@@ -1070,15 +1083,14 @@ export async function checkDatabasesAndFetchEvent(
     }
   };
 
-  const [fsStatus, healthOk, dbEvent] = await Promise.all([
-    testFirestoreConnection(Math.min(timeoutMs, 2500)),
+  const [healthOk, dbEvent] = await Promise.all([
     checkServerHealth(),
     fetchEventFromFirebase(eventId, ownerId, {
       includeServerApi: true,
       templateType: options?.templateType,
       ownerEmail: options?.ownerEmail,
       forceServer: true,
-      timeoutMs: Math.min(timeoutMs, 3500),
+      timeoutMs: Math.min(timeoutMs, 2200),
       onFastResult: options?.onFastResult,
       onSourceResolved: (info) => {
         sourceStatus = info;
@@ -1088,12 +1100,12 @@ export async function checkDatabasesAndFetchEvent(
 
   return {
     event: dbEvent,
-    firestoreConnected: fsStatus.connected || sourceStatus.firestoreOk,
+    firestoreConnected: sourceStatus.firestoreOk,
     serverConnected: healthOk || sourceStatus.serverOk,
-    reconnected: fsStatus.reconnected,
-    latencyMs: fsStatus.latencyMs,
-    databaseId: fsStatus.databaseId || firebaseConfig.firestoreDatabaseId,
-    projectId: fsStatus.projectId || firebaseConfig.projectId,
+    reconnected: sourceStatus.firestoreOk || sourceStatus.serverOk,
+    latencyMs: Math.max(1, Date.now() - startMs),
+    databaseId: firebaseConfig.firestoreDatabaseId || '(default)',
+    projectId: firebaseConfig.projectId || '',
   };
 }
 

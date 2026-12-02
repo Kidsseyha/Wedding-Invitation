@@ -1486,10 +1486,13 @@ export default function App() {
     }
 
     setIsRefreshingFromDb(true);
+    setShowActionsMenu(false);
     setShowShareModal(false);
     setShowAddGuestModal(false);
     setShowEditorModal(false);
     setShowEventTypeModal(false);
+    setHasOpenedEnvelope(false);
+    setShowEnvelopeModal(true);
 
     try {
       const scopeId = activeUserScope.scopeId;
@@ -1552,12 +1555,37 @@ export default function App() {
         fetchId = urlIdParam || event.id || urlTypeParam || activeTemplateId || DEFAULT_PRESET_EVENT_ID;
       }
 
+      const strippedTargetId = stripScopedEventId(fetchId);
       const templateTypeHint = urlTypeParam || event.eventType || validateCurrentTemplateType(event);
-      const explicitUrlCat = normalizeCategoryString(urlTypeParam);
+      const targetRefreshCat = normalizeCategoryString(urlTypeParam || event.eventType || strippedTargetId);
+      const isTargetModernWedding =
+        targetRefreshCat === 'wedding' &&
+        (strippedTargetId.toLowerCase().includes('modern') ||
+          strippedTargetId.toLowerCase().includes('mw001') ||
+          String(event.templateId || '').toLowerCase().includes('modern') ||
+          String((event.config as any)?.theme || '').toLowerCase().includes('modern'));
+
       const isMatchingRefreshCategory = (candidate: any) => {
-        if (!explicitUrlCat) return true;
-        const candidateCat = normalizeCategoryString(candidate?.eventType || stripScopedEventId(candidate?.id));
-        return !candidateCat || candidateCat === explicitUrlCat;
+        if (!candidate) return false;
+        const candBaseId = stripScopedEventId(candidate?.id || '');
+        const candTemplateId = stripScopedEventId(candidate?.templateId || '');
+        if (candBaseId && (candBaseId === strippedTargetId || candTemplateId === strippedTargetId)) {
+          return true;
+        }
+        if (!targetRefreshCat) return true;
+        const candidateCat = normalizeCategoryString(candidate?.eventType || candBaseId);
+        if (!candidateCat || candidateCat !== targetRefreshCat) {
+          return false;
+        }
+        if (targetRefreshCat === 'wedding') {
+          const isCandModern =
+            candBaseId.toLowerCase().includes('modern') ||
+            candBaseId.toLowerCase().includes('mw001') ||
+            candTemplateId.toLowerCase().includes('modern') ||
+            String(candidate?.config?.theme || '').toLowerCase().includes('modern');
+          return isCandModern === isTargetModernWedding;
+        }
+        return true;
       };
       const isOwnedByRefreshScope = (candidate: any) => {
         if (isFromShareLink || !activeUserScope.isAuthenticated) return true;
@@ -1596,25 +1624,29 @@ export default function App() {
           ? `&ownerEmail=${encodeURIComponent(activeUserScope.ownerEmail)}`
           : '';
 
-      const shouldFetchNewestAcrossTemplates = !isFromShareLink && !urlIdParam && !urlTypeParam;
+      const checkResult = await checkDatabasesAndFetchEvent(fetchId, targetOwnerFilter || undefined, {
+        templateType: templateTypeHint || undefined,
+        ownerEmail: !isFromShareLink
+          ? activeUserScope.ownerEmail || event.ownerEmail || undefined
+          : targetOwnerFilter
+          ? undefined
+          : event.ownerEmail || undefined,
+        timeoutMs: 2200,
+        onFastResult: (fastEvt) => {
+          if (isMatchingRefreshCategory(fastEvt) && isOwnedByRefreshScope(fastEvt)) {
+            applyDbEvent(fastEvt);
+          }
+        },
+      });
 
-      const [checkResult, ownerDefaultApiEvent, userTemplates, publicDefaultApiEvent] = await Promise.all([
-        checkDatabasesAndFetchEvent(fetchId, targetOwnerFilter || undefined, {
-          templateType: templateTypeHint || undefined,
-          ownerEmail: !isFromShareLink
-            ? activeUserScope.ownerEmail || event.ownerEmail || undefined
-            : targetOwnerFilter
-            ? undefined
-            : event.ownerEmail || undefined,
-          timeoutMs: 3500,
-          onFastResult: (fastEvt) => {
-            if (isMatchingRefreshCategory(fastEvt) && isOwnedByRefreshScope(fastEvt)) {
-              applyDbEvent(fastEvt);
-            }
-          },
-        }),
-        shouldFetchNewestAcrossTemplates && activeUserScope.isAuthenticated
-          ? fetch(`/api/event?ownerId=${encodeURIComponent(scopeId)}${ownerEmailQuery}&_t=${Date.now()}`, {
+      let dbEvent: WeddingEvent | null =
+        checkResult.event && isMatchingRefreshCategory(checkResult.event) && isOwnedByRefreshScope(checkResult.event)
+          ? checkResult.event
+          : null;
+
+      if (!dbEvent && !isFromShareLink) {
+        const fallbackDefaultEvent = activeUserScope.isAuthenticated
+          ? await fetch(`/api/event?ownerId=${encodeURIComponent(scopeId)}${ownerEmailQuery}&_t=${Date.now()}`, {
               cache: 'no-store',
             })
               .then(async (r) => {
@@ -1623,12 +1655,7 @@ export default function App() {
                 return j?.success && j.event && j.source !== 'preset' ? (j.event as WeddingEvent) : null;
               })
               .catch(() => null)
-          : Promise.resolve(null),
-        shouldFetchNewestAcrossTemplates && activeUserScope.isAuthenticated
-          ? fetchUserTemplatesFromFirebase(scopeId, { forceServer: true, timeoutMs: 3500 })
-          : Promise.resolve([] as WeddingEvent[]),
-        shouldFetchNewestAcrossTemplates && !activeUserScope.isAuthenticated
-          ? fetch(`/api/event?_t=${Date.now()}`, { cache: 'no-store' })
+          : await fetch(`/api/event?_t=${Date.now()}`, { cache: 'no-store' })
               .then(async (r) => {
                 if (!r.ok) return null;
                 const j = await r.json();
@@ -1637,27 +1664,25 @@ export default function App() {
                 }
                 return null;
               })
-              .catch(() => null)
-          : Promise.resolve(null),
-      ]);
+              .catch(() => null);
 
-      const dbCandidates = [
-        checkResult.event,
-        ownerDefaultApiEvent,
-        ...userTemplates,
-        publicDefaultApiEvent,
-      ].filter((cand): cand is WeddingEvent => Boolean(cand) && isMatchingRefreshCategory(cand) && isOwnedByRefreshScope(cand));
-
-      let dbEvent: WeddingEvent | null = pickNewestDatabaseEvent<WeddingEvent>(dbCandidates);
+        if (fallbackDefaultEvent && isMatchingRefreshCategory(fallbackDefaultEvent) && isOwnedByRefreshScope(fallbackDefaultEvent)) {
+          dbEvent = fallbackDefaultEvent;
+        }
+      }
 
       // Legacy UID migration fallback if authenticated user's DB has no modern scoped doc yet
       if (!dbEvent && activeUserScope.isAuthenticated && !isFromShareLink && authUser?.uid) {
         const legacyEvent = await fetchEventFromFirebase(`event_${authUser.uid}`, undefined, {
           includeServerApi: true,
           forceServer: true,
-          timeoutMs: 2500,
+          timeoutMs: 1500,
         });
-        if (legacyEvent && (!legacyEvent.ownerId || legacyEvent.ownerId === authUser.uid || legacyEvent.ownerId === scopeId)) {
+        if (
+          legacyEvent &&
+          isMatchingRefreshCategory(legacyEvent) &&
+          (!legacyEvent.ownerId || legacyEvent.ownerId === authUser.uid || legacyEvent.ownerId === scopeId)
+        ) {
           dbEvent = {
             ...legacyEvent,
             id: fetchId,
@@ -1669,6 +1694,18 @@ export default function App() {
 
       if (dbEvent) {
         applyDbEvent(dbEvent);
+      } else if (!isFromShareLink) {
+        try {
+          const localSavedRaw =
+            localStorage.getItem(getUserStorageKey(`wedding_template_saved_${fetchId}`, scopeId)) ||
+            localStorage.getItem(getUserStorageKey(`wedding_template_saved_${strippedTargetId}`, scopeId));
+          if (localSavedRaw) {
+            const parsedSaved = JSON.parse(localSavedRaw) as WeddingEvent;
+            if (parsedSaved && isMatchingRefreshCategory(parsedSaved)) {
+              applyDbEvent(parsedSaved);
+            }
+          }
+        } catch {}
       }
 
       // Trigger fresh wishes, guests, and user database sync with resolved eventId & ownerId
