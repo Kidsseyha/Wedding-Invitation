@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { ChevronDown, Check, X } from 'lucide-react';
 import { getFirstNameInitial, resolveMonogramFontFamily } from '../utils/monogramHelpers';
@@ -33,7 +33,6 @@ interface TheapKhmerTemplate15CoverProps {
   guestNameColor?: string;
   guestNameFontSize?: string;
   coverBackground?: string;
-  eventImage?: string;
 }
 
 export function TheapKhmerDivider({
@@ -83,21 +82,9 @@ export default function TheapKhmerTemplate15Cover({
   guestNameColor,
   guestNameFontSize,
   coverBackground,
-  eventImage,
 }: TheapKhmerTemplate15CoverProps) {
   const [isEditingInlineGuest, setIsEditingInlineGuest] = useState(false);
   const [tempGuestInput, setTempGuestInput] = useState(guestName || '');
-  const [portraitFailed, setPortraitFailed] = useState(false);
-
-  useEffect(() => {
-    setPortraitFailed(false);
-  }, [eventImage]);
-
-  const hasDisplayPortrait =
-    !portraitFailed &&
-    Boolean(eventImage) &&
-    !['', 'none', 'null', 'undefined', 'false'].includes(String(eventImage).trim().toLowerCase()) &&
-    !String(eventImage).includes('free-background');
 
   const hasCustomCoverBg =
     Boolean(coverBackground) &&
@@ -189,7 +176,7 @@ export default function TheapKhmerTemplate15Cover({
         <TheapKhmerDivider className="w-48 sm:w-56 h-auto mt-1" />
       </motion.header>
 
-      {/* 2. Center Baroque Gold Monogram Wreath & Couple Portrait */}
+      {/* 2. Center Baroque Gold Monogram Wreath */}
       <motion.div
         initial={{ opacity: 0, scale: 0.92 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -198,93 +185,55 @@ export default function TheapKhmerTemplate15Cover({
       >
         <div
           aria-label={singlePerson ? `${groom} monogram (${groomInit})` : `${groom} & ${bride} monogram (${groomInit} & ${brideInit})`}
-          className="relative w-36 h-36 sm:w-44 sm:h-44 flex items-center justify-center"
+          className="relative w-32 h-32 sm:w-44 sm:h-44 flex items-center justify-center"
         >
-          {hasDisplayPortrait && (
-            <div className="relative z-[1] w-[92px] h-[92px] sm:w-[118px] sm:h-[118px] rounded-full overflow-hidden border-2 border-[#c9a45c] bg-[#fcfaf5] shadow-[0_6px_18px_rgba(148,110,44,0.28)]">
-              <img
-                src={eventImage}
-                alt={singlePerson ? groom : `${groom} & ${bride}`}
-                referrerPolicy="no-referrer"
-                onError={() => setPortraitFailed(true)}
-                className="w-full h-full object-cover object-[50%_20%]"
-              />
-            </div>
-          )}
           <img
             src="/assets/template15/monogram-frame.webp"
             alt={`${groom} & ${bride} monogram frame`}
             draggable={false}
-            className="absolute inset-0 z-[2] w-full h-full object-contain select-none pointer-events-none drop-shadow-[0_4px_12px_rgba(148,110,44,0.22)]"
+            className="w-full h-full object-contain select-none pointer-events-none drop-shadow-[0_4px_12px_rgba(148,110,44,0.22)]"
           />
-          {hasDisplayPortrait ? (
-            <div className="absolute -bottom-1.5 z-[3] px-2.5 py-0.5 rounded-full bg-[#fcfaf5]/95 border border-[#c9a45c] shadow-sm pointer-events-none select-none flex items-baseline justify-center gap-1 leading-none">
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none px-5">
+            <div className="flex items-baseline justify-center gap-1 sm:gap-1.5 leading-none">
               <span
-                className="font-bold leading-none text-sm"
-                style={{ fontFamily: monogramFontFamily, color: monogramColor }}
+                className="font-bold leading-none"
+                style={{
+                  fontFamily: monogramFontFamily,
+                  fontSize: `${monogramSizePx}px`,
+                  color: monogramColor,
+                  textShadow: '0 1px 1px rgba(255,255,255,0.92), 0 2px 6px rgba(156,115,45,0.24)',
+                }}
               >
                 {groomInit}
               </span>
               {!singlePerson && (
                 <>
                   <span
-                    className="font-semibold leading-none opacity-85 text-[10px]"
-                    style={{ fontFamily: monogramFontFamily, color: monogramColor }}
+                    className="font-semibold leading-none opacity-85"
+                    style={{
+                      fontFamily: monogramFontFamily,
+                      fontSize: `${Math.max(15, Math.round(monogramSizePx * 0.56))}px`,
+                      color: monogramColor,
+                      textShadow: '0 1px 1px rgba(255,255,255,0.9)',
+                    }}
                   >
                     &amp;
                   </span>
                   <span
-                    className="font-bold leading-none text-sm"
-                    style={{ fontFamily: monogramFontFamily, color: monogramColor }}
+                    className="font-bold leading-none"
+                    style={{
+                      fontFamily: monogramFontFamily,
+                      fontSize: `${monogramSizePx}px`,
+                      color: monogramColor,
+                      textShadow: '0 1px 1px rgba(255,255,255,0.92), 0 2px 6px rgba(156,115,45,0.24)',
+                    }}
                   >
                     {brideInit}
                   </span>
                 </>
               )}
             </div>
-          ) : (
-            <div className="absolute inset-0 z-[3] flex items-center justify-center pointer-events-none select-none px-5">
-              <div className="flex items-baseline justify-center gap-1 sm:gap-1.5 leading-none">
-                <span
-                  className="font-bold leading-none"
-                  style={{
-                    fontFamily: monogramFontFamily,
-                    fontSize: `${monogramSizePx}px`,
-                    color: monogramColor,
-                    textShadow: '0 1px 1px rgba(255,255,255,0.92), 0 2px 6px rgba(156,115,45,0.24)',
-                  }}
-                >
-                  {groomInit}
-                </span>
-                {!singlePerson && (
-                  <>
-                    <span
-                      className="font-semibold leading-none opacity-85"
-                      style={{
-                        fontFamily: monogramFontFamily,
-                        fontSize: `${Math.max(15, Math.round(monogramSizePx * 0.56))}px`,
-                        color: monogramColor,
-                        textShadow: '0 1px 1px rgba(255,255,255,0.9)',
-                      }}
-                    >
-                      &amp;
-                    </span>
-                    <span
-                      className="font-bold leading-none"
-                      style={{
-                        fontFamily: monogramFontFamily,
-                        fontSize: `${monogramSizePx}px`,
-                        color: monogramColor,
-                        textShadow: '0 1px 1px rgba(255,255,255,0.92), 0 2px 6px rgba(156,115,45,0.24)',
-                      }}
-                    >
-                      {brideInit}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
+          </div>
         </div>
       </motion.div>
 

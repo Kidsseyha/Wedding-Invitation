@@ -989,7 +989,6 @@ export default function EnvelopeModal({
                         coverMonogramColor={coverMonogramColor}
                         coverMonogramFontSize={coverMonogramFontSize}
                         coverBackground={coverBackground}
-                        eventImage={resolvedPortraitCandidate}
                         onOpenInvitation={handleOpenInvitation}
                         isOpening={isOpening}
                         isAdmin={isAdmin}
@@ -1084,7 +1083,6 @@ export default function EnvelopeModal({
                         guestNameColor={guestNameColor}
                         guestNameFontSize={guestNameFontSize}
                         coverBackground={coverBackground}
-                        eventImage={resolvedPortraitCandidate}
                       />
                     </div>
                   )

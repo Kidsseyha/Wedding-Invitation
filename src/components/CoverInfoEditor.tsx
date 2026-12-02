@@ -363,8 +363,8 @@ export default function CoverInfoEditor({
                 </svg>
               </div>
 
-              {/* Cover Monogram Wreath Preview for Wedding, or Profile Portrait Thumbnail for Birthday/Housewarming/Anniversary */}
-              {isWedding ? (
+              {/* Cover Monogram Wreath Preview for Wedding & Engagement, or Profile Portrait Thumbnail for Birthday/Housewarming/Anniversary */}
+              {(isWedding || isEngagement) ? (
                 <div className="relative z-10 my-1 w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#fcfaf5]/95 border border-amber-300/80 shadow-md flex items-center justify-center p-1">
                   <img
                     src="/assets/template15/monogram-frame.webp"
@@ -411,7 +411,7 @@ export default function CoverInfoEditor({
                     </div>
                   </div>
                 </div>
-              ) : !isEngagement ? (
+              ) : (
                 <div
                   onClick={() => fileInputRef.current?.click()}
                   title="ចុចដើម្បីប្តូររូបភាព / Click to change picture"
@@ -423,7 +423,7 @@ export default function CoverInfoEditor({
                     className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform"
                   />
                 </div>
-              ) : null}
+              )}
 
               {/* Host / Couple Name on Cover */}
               <div className="relative z-10 space-y-0.5">

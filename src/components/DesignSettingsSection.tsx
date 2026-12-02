@@ -1373,8 +1373,7 @@ export default function DesignSettingsSection({
       {/* 2.6. អក្សរកាត់ឈ្មោះកូនប្រុស និងកូនស្រីលើ Cover (Cover Monogram Short Text & Styles) */}
       {currentCategory !== 'birthday' &&
         currentCategory !== 'housewarming' &&
-        currentCategory !== 'anniversary' &&
-        currentCategory !== 'engagement' && (
+        currentCategory !== 'anniversary' && (
         <CoverMonogramSettingsCard
           config={config}
           onUpdateConfig={onUpdateConfig}

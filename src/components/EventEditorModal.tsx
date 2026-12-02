@@ -2160,8 +2160,8 @@ export default function EventEditorModal({
               {/* TAB 1: COUPLE & GENERAL INFO */}
               {activeTab === 'couple' && (
                 <div className="space-y-4">
-                  {currentTemplateType === 'wedding' &&
-                    currentCategory === 'wedding' && (
+                  {(currentTemplateType === 'wedding' || currentTemplateType === 'engagement') &&
+                    (currentCategory === 'wedding' || currentCategory === 'engagement') && (
                     <CoverMonogramSettingsCard
                       config={formData.config}
                       onUpdateConfig={handleUpdateConfig}
