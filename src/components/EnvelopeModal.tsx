@@ -434,7 +434,7 @@ export default function EnvelopeModal({
     : isHousewarming
     ? (hasExplicitCoverBg ? coverBackground! : khmerNatureBg)
     : isEngagement
-    ? (hasExplicitCoverBg ? coverBackground! : '/assets/aistudio/image_6e49a03a.png')
+    ? (hasExplicitCoverBg ? coverBackground! : '/assets/aistudio/videoframe_449_a8254996.png')
     : isWeddingStyle
     ? (coverBackground && !coverBackground.includes('free-background') && !coverBackground.includes('default') ? coverBackground : (isModernWedding ? 'https://focuz-staging-space.sgp1.cdn.digitaloceanspaces.com/plan-essential/template/free/template-1/free-background.jpg' : '/assets/template15/opening-background.webp'))
     : (coverBackground || khmerRoyalGoldWeddingCover);
@@ -660,10 +660,14 @@ export default function EnvelopeModal({
           className={`fixed inset-0 z-40 overflow-y-auto overflow-x-hidden scroll-smooth touch-auto ${
             isTraditionalWedding
               ? 'bg-[#e9e4dc]'
-              : isHousewarming || isEngagement
+              : isHousewarming
               ? (theme === 'light'
                   ? 'bg-gradient-to-b from-[#edf3e8] via-[#f7f4e9] to-[#e1ebda]'
                   : 'bg-gradient-to-b from-[#04140e] via-[#09241b] to-[#030f0a]')
+              : isEngagement
+              ? (theme === 'light'
+                  ? 'bg-gradient-to-b from-[#ebe4d8] via-[#f6f2ea] to-[#e1d9cb]'
+                  : 'bg-gradient-to-b from-[#17120f] via-[#221b17] to-[#120e0b]')
               : isAnniversary
               ? (theme === 'light'
                   ? 'bg-gradient-to-b from-[#f9f3e3] via-[#fdf9ee] to-[#f1e5c8]'
@@ -800,6 +804,10 @@ export default function EnvelopeModal({
                   ? (isModernWedding
                       ? 'bg-gradient-to-b from-[#fef9c3]/70 via-[#fde047]/50 to-[#d97706]/60 shadow-[0_20px_50px_rgba(30,58,138,0.2)]'
                       : 'bg-gradient-to-b from-[#e5dfd5] via-[#dcd5c9] to-[#bfb39f] shadow-[0_0_42px_rgba(91,76,54,0.18)]')
+                  : isEngagement
+                  ? (theme === 'light'
+                      ? 'bg-gradient-to-b from-[#e8decd] via-[#cdb896] to-[#ad9060] shadow-[0_24px_60px_rgba(74,52,25,0.2),0_8px_24px_rgba(0,0,0,0.08)]'
+                      : 'bg-gradient-to-b from-[#d8c39b]/65 via-[#9c7b47]/50 to-[#5e4727]/75 shadow-[0_28px_75px_rgba(0,0,0,0.8),0_0_36px_rgba(214,182,111,0.16)]')
                   : theme === 'light'
                   ? 'bg-gradient-to-b from-amber-200 via-amber-400 to-amber-500 shadow-[0_20px_60px_rgba(245,184,15,0.25),0_8px_25px_rgba(0,0,0,0.08)]'
                   : 'bg-gradient-to-b from-amber-300/80 via-amber-500/60 to-amber-900/80 shadow-[0_30px_80px_rgba(0,0,0,0.7),0_0_40px_rgba(245,184,15,0.2)]'
@@ -830,8 +838,8 @@ export default function EnvelopeModal({
                         : 'p-0 border-[#f4cb5c]/45 shadow-[0_20px_55px_rgba(2,14,10,0.8)] bg-[#071e16]')
                     : isEngagement
                     ? (theme === 'light'
-                        ? 'py-5 sm:py-7 md:py-8 px-3.5 sm:px-7 md:px-8 border-amber-400/60 shadow-[inset_0_1px_3px_rgba(255,255,255,0.75),0_16px_45px_rgba(180,83,9,0.2)] bg-[#fdf6ec]'
-                        : 'py-5 sm:py-7 md:py-8 px-3.5 sm:px-7 md:px-8 border-amber-300/50 shadow-[inset_0_1px_2px_rgba(255,255,255,0.18),0_22px_60px_rgba(0,0,0,0.75)] bg-[#140a0e]')
+                        ? 'py-5 sm:py-7 md:py-8 px-4 sm:px-7 md:px-9 border-[#bfa270]/60 shadow-[inset_0_1px_4px_rgba(255,255,255,0.85),0_18px_48px_rgba(74,52,25,0.18)] bg-[#f3efe8]'
+                        : 'py-5 sm:py-7 md:py-8 px-4 sm:px-7 md:px-9 border-[#d6b66f]/45 shadow-[inset_0_1px_2px_rgba(255,235,190,0.14),0_24px_60px_rgba(0,0,0,0.8)] bg-[#1d1612]')
                     : isAnniversary
                     ? (theme === 'light'
                         ? 'p-0 border-[#c9972c]/55 shadow-[0_18px_45px_rgba(115,19,37,0.18)] bg-[#fcf7eb]'
@@ -848,7 +856,9 @@ export default function EnvelopeModal({
                 {/* Crisp Cover Background Layer Inside Envelope Card */}
                 {!isWeddingStyle && !isBirthday && !isHousewarming && !isAnniversary && (
                   <div
-                    className="absolute inset-0 bg-cover bg-center pointer-events-none transition-all duration-700"
+                    className={`absolute inset-0 bg-cover bg-center pointer-events-none transition-all duration-700 ${
+                      isEngagement && theme === 'dark' ? 'opacity-45' : 'opacity-100'
+                    }`}
                     style={{ backgroundImage: `url(${activeCoverBg})` }}
                   />
                 )}
@@ -1597,31 +1607,39 @@ export default function EnvelopeModal({
                   />
                 ) : (
                   <>
-                    {/* Refined Balanced Contrast Gradient Scrim */}
+                    {/* Refined Cotton-Paper Envelope Contrast Scrim */}
                     <div
                       className={`absolute inset-0 pointer-events-none transition-opacity ${
                         theme === 'light'
-                          ? 'bg-gradient-to-b from-white/40 via-amber-50/20 to-white/50'
-                          : 'bg-gradient-to-b from-black/45 via-black/25 to-black/60'
+                          ? 'bg-gradient-to-b from-[#fbf9f5]/42 via-[#f6f2ea]/18 to-[#efe8da]/48'
+                          : 'bg-gradient-to-b from-[#1a1310]/70 via-[#1f1713]/56 to-[#140e0b]/76'
                       }`}
                     />
 
-                    {/* Inner Beveled Double Gold Hairline Border */}
-                    <div className="absolute inset-2.5 sm:inset-3.5 rounded-[22px] border border-amber-400/40 pointer-events-none z-10" />
-                    <div className="absolute inset-3 sm:inset-4 rounded-[20px] border border-amber-300/20 pointer-events-none z-10" />
+                    {/* Inner Foil Hairline Frame */}
+                    <div
+                      className={`absolute inset-2.5 sm:inset-3.5 rounded-[22px] border pointer-events-none z-10 ${
+                        theme === 'light' ? 'border-[#a98445]/35' : 'border-[#e3c278]/35'
+                      }`}
+                    />
+                    <div
+                      className={`absolute inset-3.5 sm:inset-4.5 rounded-[19px] border pointer-events-none z-10 ${
+                        theme === 'light' ? 'border-[#a98445]/18' : 'border-[#e3c278]/18'
+                      }`}
+                    />
 
-                    {/* Khmer Royal Traditional Corner Filigrees (Kbach Phni Tes) */}
-                    <div className="absolute top-2 left-2 z-10">
-                      <KhmerCornerKbach position="top-left" className="w-12 h-12 sm:w-14 sm:h-14" />
+                    {/* Khmer Royal Traditional Corner Filigrees in Antique Burnished Gold */}
+                    <div className="absolute top-2.5 left-2.5 z-10">
+                      <KhmerCornerKbach position="top-left" className="w-11 h-11 sm:w-13 sm:h-13" color={theme === 'light' ? '#9e7228' : '#e6c678'} />
                     </div>
-                    <div className="absolute top-2 right-2 z-10">
-                      <KhmerCornerKbach position="top-right" className="w-12 h-12 sm:w-14 sm:h-14" />
+                    <div className="absolute top-2.5 right-2.5 z-10">
+                      <KhmerCornerKbach position="top-right" className="w-11 h-11 sm:w-13 sm:h-13" color={theme === 'light' ? '#9e7228' : '#e6c678'} />
                     </div>
-                    <div className="absolute bottom-2 left-2 z-10">
-                      <KhmerCornerKbach position="bottom-left" className="w-12 h-12 sm:w-14 sm:h-14" />
+                    <div className="absolute bottom-2.5 left-2.5 z-10">
+                      <KhmerCornerKbach position="bottom-left" className="w-11 h-11 sm:w-13 sm:h-13" color={theme === 'light' ? '#9e7228' : '#e6c678'} />
                     </div>
-                    <div className="absolute bottom-2 right-2 z-10">
-                      <KhmerCornerKbach position="bottom-right" className="w-12 h-12 sm:w-14 sm:h-14" />
+                    <div className="absolute bottom-2.5 right-2.5 z-10">
+                      <KhmerCornerKbach position="bottom-right" className="w-11 h-11 sm:w-13 sm:h-13" color={theme === 'light' ? '#9e7228' : '#e6c678'} />
                     </div>
 
                     {/* Floating Animations */}
@@ -1631,157 +1649,204 @@ export default function EnvelopeModal({
                       <FloatingEngagementRingsAndSparkles />
                     )}
 
-                    {/* Top Section */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 24 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.8, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                      className="flex flex-col items-center relative z-10 pt-2"
-                    >
-                      {/* Curved / Shaped Heading with Shimmer Animation */}
-                      <motion.div
-                        initial={{ opacity: 0, y: -8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.8 }}
-                        className="flex justify-center -mt-2 mb-1 select-none w-full drop-shadow-[0_4px_10px_rgba(0,0,0,0.35)]"
-                      >
-                        <ShapedTitleText
-                          text={(language === 'kh' ? subtitleKh : subtitleEn) || ''}
-                          shape={titleTextShape || 'arch-up'}
-                          color={primaryColor || '#f5b80f'}
-                          fontFamily={language === 'kh' ? "'Moul', 'Moulpali', serif" : "'Norican', cursive"}
-                          className="w-full max-w-[290px] sm:max-w-[340px]"
-                        />
-                      </motion.div>
+                    {/* Top Section: Stationery Header & Envelope Seal Monogram */}
+                    {(() => {
+                      const isDefaultEngageAccent =
+                        !primaryColor ||
+                        primaryColor.toLowerCase() === '#f5b80f' ||
+                        primaryColor.toLowerCase() === '#f43f5e';
+                      const engageAccentColor = isDefaultEngageAccent
+                        ? theme === 'light'
+                          ? '#7d5318'
+                          : '#ebd088'
+                        : primaryColor;
+                      const engageInkColor = theme === 'light' ? '#2b1a10' : '#fbf3e3';
+                      const engageEnNameColor =
+                        !coverEnNameColor || coverEnNameColor.toLowerCase() === '#fde047'
+                          ? theme === 'light'
+                            ? '#8a5d1c'
+                            : '#e6c477'
+                          : coverEnNameColor;
+                      const engageMonogramColor =
+                        !coverMonogramColor || coverMonogramColor.toLowerCase() === '#f5b80f'
+                          ? theme === 'light'
+                            ? '#7a4f14'
+                            : '#f4d584'
+                          : coverMonogramColor;
 
-                      {/* Couple / Host Names */}
-                      <div className="space-y-0.5 my-1 flex flex-col items-center px-2">
-                        <motion.h1
-                          style={{
-                            color: primaryColor || '#f5b80f',
-                            fontSize: 'clamp(1.15rem, 4.8vw, 1.5rem)',
-                            fontWeight: 'normal',
-                            fontFamily: "'Moul', serif",
-                            lineHeight: '1.5',
-                          }}
-                          className="font-moul py-0.5 tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)] text-balance"
-                        >
-                          <span>{singlePerson ? groom : (bride ? `${groom} & ${bride}` : groom)}</span>
-                        </motion.h1>
-
-                        {/* English Name Below */}
-                        <motion.p
-                          initial={{ opacity: 0, y: 3 }}
+                      return (
+                        <motion.div
+                          initial={{ opacity: 0, y: 20 }}
                           animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.6, delay: 0.15 }}
-                          style={{
-                            color: coverEnNameColor || '#fde047',
-                            fontFamily: coverEnFontFamily || "'Norican', cursive",
-                            fontSize: 'clamp(1rem, 4.2vw, 1.25rem)',
-                            lineHeight: '1.4',
-                            letterSpacing: '0.06em',
-                          }}
-                          className="font-norican drop-shadow-[0_1px_3px_rgba(0,0,0,0.4)] capitalize tracking-wider select-none"
+                          transition={{ duration: 0.75, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+                          className="flex flex-col items-center relative z-10 pt-2 sm:pt-3 w-full"
                         >
-                          <span>{singlePerson ? (groomEn || groom) : (brideEn ? `${groomEn || groom} & ${brideEn}` : (groomEn || (bride ? `${groom} & ${bride}` : groom)))}</span>
-                        </motion.p>
-                      </div>
+                          {/* Subtle Envelope Kicker */}
+                          <span
+                            className={`text-[10.5px] sm:text-[11px] font-khmer font-semibold tracking-[0.14em] mb-0.5 ${
+                              theme === 'light' ? 'text-[#7d5318]' : 'text-[#ebd088]'
+                            }`}
+                          >
+                            {language === 'kh' ? 'លិខិតអញ្ជើញពិធីភ្ជាប់ពាក្យ' : 'BETROTHAL INVITATION'}
+                          </span>
 
-                      <KhmerDividerKbach className="w-44 sm:w-64 h-5 my-1.5 sm:my-2" color={primaryColor} />
+                          {/* Curved / Shaped Heading */}
+                          <motion.div
+                            initial={{ opacity: 0, y: -6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.7 }}
+                            className="flex justify-center mb-0.5 select-none w-full"
+                          >
+                            <ShapedTitleText
+                              text={(language === 'kh' ? subtitleKh : subtitleEn) || ''}
+                              shape={titleTextShape || 'arch-up'}
+                              color={engageAccentColor}
+                              fontFamily={language === 'kh' ? "'Moul', 'Moulpali', serif" : "'Cormorant Garamond', 'Playfair Display', serif"}
+                              className="w-full max-w-[290px] sm:max-w-[350px]"
+                            />
+                          </motion.div>
 
-                      {/* Khmer Gold Frame with Groom & Bride Short Names (Monogram Initials) */}
-                      <motion.div
-                        animate={{ y: [0, -3, 0] }}
-                        transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
-                        className="relative mt-0.5 mb-0.5 flex items-center justify-center"
-                      >
-                        <div
-                          aria-label={
-                            singlePerson
-                              ? `${groom} monogram (${groomInit})`
-                              : `${groom} & ${bride} monogram (${groomInit} & ${brideInit})`
-                          }
-                          className="relative w-28 h-28 sm:w-36 sm:h-36 flex items-center justify-center"
-                        >
-                          <img
-                            src="/assets/template15/monogram-frame.webp"
-                            alt={`${groom} & ${bride} monogram frame`}
-                            draggable={false}
-                            className="w-full h-full object-contain select-none pointer-events-none drop-shadow-[0_4px_14px_rgba(245,184,15,0.38)]"
+                          {/* Couple / Host Names */}
+                          <div className="space-y-0.5 my-1 flex flex-col items-center px-2">
+                            <motion.h1
+                              style={{
+                                color: engageInkColor,
+                                fontSize: 'clamp(1.12rem, 4.4vw, 1.42rem)',
+                                fontWeight: 'normal',
+                                fontFamily: "'Moul', serif",
+                                lineHeight: '1.55',
+                              }}
+                              className="font-moul py-0.5 tracking-wide text-balance"
+                            >
+                              <span>{singlePerson ? groom : (bride ? `${groom} & ${bride}` : groom)}</span>
+                            </motion.h1>
+
+                            {/* English Name Below */}
+                            <motion.p
+                              initial={{ opacity: 0, y: 3 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ duration: 0.6, delay: 0.15 }}
+                              style={{
+                                color: engageEnNameColor,
+                                fontFamily: coverEnFontFamily || "'Cormorant Garamond', 'Norican', serif",
+                                fontSize: 'clamp(1rem, 4vw, 1.22rem)',
+                                lineHeight: '1.35',
+                                letterSpacing: '0.05em',
+                              }}
+                              className="font-semibold capitalize tracking-wider select-none"
+                            >
+                              <span>{singlePerson ? (groomEn || groom) : (brideEn ? `${groomEn || groom} & ${brideEn}` : (groomEn || (bride ? `${groom} & ${bride}` : groom)))}</span>
+                            </motion.p>
+                          </div>
+
+                          <KhmerDividerKbach
+                            className="w-44 sm:w-60 h-4 my-1.5 sm:my-2"
+                            color={theme === 'light' ? '#9e7228' : '#e6c678'}
                           />
-                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none px-5">
-                            <div className="flex items-baseline justify-center gap-1 sm:gap-1.5 leading-none max-w-full truncate">
-                              <span
-                                className="font-bold leading-none"
-                                style={{
-                                  fontFamily: monogramFontFamily,
-                                  fontSize: `${monogramSizePx}px`,
-                                  color: monogramColor,
-                                  textShadow:
-                                    theme === 'light'
-                                      ? '0 1px 2px rgba(255,255,255,0.92), 0 2px 6px rgba(156,115,45,0.28)'
-                                      : '0 2px 4px rgba(0,0,0,0.85), 0 0 10px rgba(245,184,15,0.35)',
-                                }}
-                              >
-                                {groomInit}
-                              </span>
-                              {!singlePerson && (
-                                <>
-                                  <span
-                                    className="font-semibold leading-none opacity-90"
-                                    style={{
-                                      fontFamily: monogramFontFamily,
-                                      fontSize: `${Math.max(14, Math.round(monogramSizePx * 0.56))}px`,
-                                      color: monogramColor,
-                                      textShadow:
-                                        theme === 'light'
-                                          ? '0 1px 1px rgba(255,255,255,0.9)'
-                                          : '0 2px 4px rgba(0,0,0,0.85)',
-                                    }}
-                                  >
-                                    &amp;
-                                  </span>
+
+                          {/* Wax-Seal Style Khmer Gold Monogram Crest Seated at Envelope Flap Center */}
+                          <motion.div
+                            animate={{ y: [0, -2.5, 0] }}
+                            transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
+                            className="relative mt-0.5 mb-0.5 flex items-center justify-center"
+                          >
+                            <div
+                              aria-label={
+                                singlePerson
+                                  ? `${groom} monogram (${groomInit})`
+                                  : `${groom} & ${bride} monogram (${groomInit} & ${brideInit})`
+                              }
+                              className={`relative w-28 h-28 sm:w-34 sm:h-34 flex items-center justify-center rounded-full ${
+                                theme === 'light'
+                                  ? 'bg-[radial-gradient(circle,rgba(255,252,245,0.88)_0%,rgba(244,237,223,0.45)_62%,transparent_76%)]'
+                                  : 'bg-[radial-gradient(circle,rgba(36,26,20,0.85)_0%,rgba(28,20,16,0.4)_62%,transparent_76%)]'
+                              }`}
+                            >
+                              <img
+                                src="/assets/template15/monogram-frame.webp"
+                                alt={`${groom} & ${bride} monogram frame`}
+                                draggable={false}
+                                className={`w-full h-full object-contain select-none pointer-events-none ${
+                                  theme === 'light'
+                                    ? 'drop-shadow-[0_6px_14px_rgba(74,52,25,0.22)]'
+                                    : 'drop-shadow-[0_6px_16px_rgba(235,208,136,0.3)]'
+                                }`}
+                              />
+                              <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none px-5">
+                                <div className="flex items-baseline justify-center gap-1 sm:gap-1.5 leading-none max-w-full truncate">
                                   <span
                                     className="font-bold leading-none"
                                     style={{
                                       fontFamily: monogramFontFamily,
                                       fontSize: `${monogramSizePx}px`,
-                                      color: monogramColor,
+                                      color: engageMonogramColor,
                                       textShadow:
                                         theme === 'light'
-                                          ? '0 1px 2px rgba(255,255,255,0.92), 0 2px 6px rgba(156,115,45,0.28)'
-                                          : '0 2px 4px rgba(0,0,0,0.85), 0 0 10px rgba(245,184,15,0.35)',
+                                          ? '0 1px 1px rgba(255,255,255,0.95), 0 2px 6px rgba(122,79,20,0.22)'
+                                          : '0 2px 4px rgba(0,0,0,0.85), 0 0 10px rgba(235,208,136,0.3)',
                                     }}
                                   >
-                                    {brideInit}
+                                    {groomInit}
                                   </span>
-                                </>
-                              )}
+                                  {!singlePerson && (
+                                    <>
+                                      <span
+                                        className="font-semibold leading-none opacity-90"
+                                        style={{
+                                          fontFamily: monogramFontFamily,
+                                          fontSize: `${Math.max(14, Math.round(monogramSizePx * 0.56))}px`,
+                                          color: engageMonogramColor,
+                                          textShadow:
+                                            theme === 'light'
+                                              ? '0 1px 1px rgba(255,255,255,0.9)'
+                                              : '0 2px 4px rgba(0,0,0,0.85)',
+                                        }}
+                                      >
+                                        &amp;
+                                      </span>
+                                      <span
+                                        className="font-bold leading-none"
+                                        style={{
+                                          fontFamily: monogramFontFamily,
+                                          fontSize: `${monogramSizePx}px`,
+                                          color: engageMonogramColor,
+                                          textShadow:
+                                            theme === 'light'
+                                              ? '0 1px 1px rgba(255,255,255,0.95), 0 2px 6px rgba(122,79,20,0.22)'
+                                              : '0 2px 4px rgba(0,0,0,0.85), 0 0 10px rgba(235,208,136,0.3)',
+                                        }}
+                                      >
+                                        {brideInit}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
                             </div>
-                          </div>
-                        </div>
-                      </motion.div>
-                    </motion.div>
+                          </motion.div>
+                        </motion.div>
+                      );
+                    })()}
 
                     {/* Middle Section: Guest */}
                     <motion.div
-                      initial={{ opacity: 0, y: 24 }}
+                      initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.8, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                      className="relative z-10 my-1.5 sm:my-3 text-center w-full flex flex-col items-center"
+                      transition={{ duration: 0.75, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                      className="relative z-10 my-1.5 sm:my-2.5 text-center w-full flex flex-col items-center"
                     >
                       {/* Database Guests Drop Box */}
                       {savedGuestsList.length > 0 && (
-                        <div className="w-full max-w-[280px] sm:max-w-[320px] mb-2.5 flex items-center justify-center">
+                        <div className="w-full max-w-[290px] sm:max-w-[330px] mb-2 flex items-center justify-center">
                           <select
                             id="guest-database-dropbox-select"
                             value={savedGuestsList.some((g) => g.name === guestName) ? guestName : ''}
                             onChange={(e) => handleSelectFromDropbox(e.target.value)}
-                            style={{
-                              borderColor: primaryColor || '#f5b80f',
-                              color: '#854d0e',
-                            }}
-                            className="w-full px-3 py-1.5 rounded-xl bg-white/95 text-amber-950 font-khmer text-xs border-2 shadow-md focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer backdrop-blur-sm transition-all"
+                            className={`w-full px-3 py-1.5 rounded-xl font-khmer text-xs border shadow-sm focus:outline-none focus:ring-2 cursor-pointer backdrop-blur-sm transition-all ${
+                              theme === 'light'
+                                ? 'bg-[#fcfaf5]/95 text-[#3a2517] border-[#b59356]/55 focus:ring-[#b59356]/40'
+                                : 'bg-[#261c17]/95 text-[#f7ebd4] border-[#d6b66f]/45 focus:ring-[#d6b66f]/40'
+                            }`}
                           >
                             <option value="" disabled>
                               {language === 'kh' ? '▼ ជ្រើសរើសឈ្មោះភ្ញៀវពីបញ្ជី (Drop box)...' : '▼ Select Guest from Database (Drop box)...'}
@@ -1799,35 +1864,35 @@ export default function EnvelopeModal({
                       )}
 
                       <div
-                        className={`relative w-full max-w-[330px] sm:max-w-[400px] mx-auto px-5 sm:px-7 py-3 sm:py-3.5 rounded-2xl border backdrop-blur-md transition-transform duration-300 hover:scale-[1.015] ${
+                        className={`relative w-full max-w-[330px] sm:max-w-[400px] mx-auto px-5 sm:px-7 py-2.5 sm:py-3 rounded-2xl border backdrop-blur-md transition-transform duration-300 hover:scale-[1.015] ${
                           theme === 'light'
-                            ? 'bg-gradient-to-b from-[#fffdf8]/95 via-[#fdf3e0]/95 to-[#f7e5c0]/95 border-amber-700/40 shadow-[0_12px_28px_rgba(120,68,14,0.14),inset_0_1px_0_rgba(255,255,255,0.9)]'
-                            : 'bg-gradient-to-b from-[#2b141d]/95 via-[#1c0c13]/95 to-[#14070c]/95 border-amber-300/50 shadow-[0_14px_34px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,240,185,0.22)]'
+                            ? 'bg-gradient-to-b from-[#fffefb]/94 via-[#faf6ed]/92 to-[#f3ead9]/94 border-[#b59356]/50 shadow-[0_10px_26px_rgba(72,50,24,0.12),inset_0_1px_0_rgba(255,255,255,0.95)]'
+                            : 'bg-gradient-to-b from-[#281e19]/94 via-[#1f1713]/94 to-[#18120e]/94 border-[#d6b66f]/45 shadow-[0_14px_34px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,235,190,0.18)]'
                         }`}
                       >
                         {/* Inner Double Hairline Trim */}
                         <div
                           className={`pointer-events-none absolute inset-[5px] rounded-[12px] border ${
-                            theme === 'light' ? 'border-amber-700/20' : 'border-amber-300/25'
+                            theme === 'light' ? 'border-[#a98445]/22' : 'border-[#e3c278]/25'
                           }`}
                         />
                         {/* Subtle Corner Diamond Accents */}
-                        <span className={`pointer-events-none absolute top-2 left-2 w-1.5 h-1.5 rotate-45 ${theme === 'light' ? 'bg-amber-700/55' : 'bg-amber-300/70'}`} />
-                        <span className={`pointer-events-none absolute top-2 right-2 w-1.5 h-1.5 rotate-45 ${theme === 'light' ? 'bg-amber-700/55' : 'bg-amber-300/70'}`} />
-                        <span className={`pointer-events-none absolute bottom-2 left-2 w-1.5 h-1.5 rotate-45 ${theme === 'light' ? 'bg-amber-700/55' : 'bg-amber-300/70'}`} />
-                        <span className={`pointer-events-none absolute bottom-2 right-2 w-1.5 h-1.5 rotate-45 ${theme === 'light' ? 'bg-amber-700/55' : 'bg-amber-300/70'}`} />
+                        <span className={`pointer-events-none absolute top-2 left-2 w-1.5 h-1.5 rotate-45 ${theme === 'light' ? 'bg-[#9e7228]/55' : 'bg-[#e3c278]/70'}`} />
+                        <span className={`pointer-events-none absolute top-2 right-2 w-1.5 h-1.5 rotate-45 ${theme === 'light' ? 'bg-[#9e7228]/55' : 'bg-[#e3c278]/70'}`} />
+                        <span className={`pointer-events-none absolute bottom-2 left-2 w-1.5 h-1.5 rotate-45 ${theme === 'light' ? 'bg-[#9e7228]/55' : 'bg-[#e3c278]/70'}`} />
+                        <span className={`pointer-events-none absolute bottom-2 right-2 w-1.5 h-1.5 rotate-45 ${theme === 'light' ? 'bg-[#9e7228]/55' : 'bg-[#e3c278]/70'}`} />
 
                         {/* Invitation Label Kicker with Hairline Dividers */}
-                        <div className="relative z-10 flex items-center justify-center gap-2.5 mb-1.5">
-                          <span className={`h-px w-6 sm:w-8 ${theme === 'light' ? 'bg-gradient-to-r from-transparent to-amber-700/55' : 'bg-gradient-to-r from-transparent to-amber-300/60'}`} />
+                        <div className="relative z-10 flex items-center justify-center gap-2.5 mb-1">
+                          <span className={`h-px w-6 sm:w-8 ${theme === 'light' ? 'bg-gradient-to-r from-transparent to-[#9e7228]/55' : 'bg-gradient-to-r from-transparent to-[#e3c278]/60'}`} />
                           <span
                             className={`text-[11px] sm:text-xs font-khmer font-semibold tracking-[0.06em] ${
-                              theme === 'light' ? 'text-[#8a5310]' : 'text-[#f6d983]'
+                              theme === 'light' ? 'text-[#7d5318]' : 'text-[#ebd088]'
                             }`}
                           >
                             {ribbonLabel}
                           </span>
-                          <span className={`h-px w-6 sm:w-8 ${theme === 'light' ? 'bg-gradient-to-l from-transparent to-amber-700/55' : 'bg-gradient-to-l from-transparent to-amber-300/60'}`} />
+                          <span className={`h-px w-6 sm:w-8 ${theme === 'light' ? 'bg-gradient-to-l from-transparent to-[#9e7228]/55' : 'bg-gradient-to-l from-transparent to-[#e3c278]/60'}`} />
                         </div>
 
                         {/* Guest Name Display */}
@@ -1835,12 +1900,12 @@ export default function EnvelopeModal({
                           <span
                             className={`truncate max-w-[270px] sm:max-w-[340px] font-medium tracking-wide ${
                               theme === 'light'
-                                ? 'text-[#3d1f0a]'
-                                : 'text-[#fff8e6] drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]'
+                                ? 'text-[#2b1a10]'
+                                : 'text-[#fcf4e4] drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]'
                             }`}
                             style={{
                               fontFamily: resolvedGuestFontFamily || "'Moul', serif",
-                              fontSize: 'clamp(15px, 3.6vw, 18px)',
+                              fontSize: '14px',
                               lineHeight: '1.75',
                             }}
                           >
@@ -1850,7 +1915,7 @@ export default function EnvelopeModal({
                       </div>
                     </motion.div>
 
-                    {/* Bottom Action Button - Slide Right Button for Housewarming, Short Pill for Birthday, Royal Kbach for Wedding */}
+                    {/* Bottom Action Button */}
                     <div className="relative z-10 w-full flex flex-col items-center">
                       {isHousewarming ? (
                         <div className="relative w-full max-w-[320px] sm:max-w-[340px] mx-auto select-none">
@@ -1940,40 +2005,62 @@ export default function EnvelopeModal({
                           disabled={isOpening}
                           whileHover={{ scale: 1.02, y: -1 }}
                           whileTap={{ scale: 0.98 }}
-                          className={`relative group w-full max-w-[320px] sm:max-w-[368px] min-h-[54px] sm:min-h-[58px] mx-auto py-2.5 sm:py-3 px-3.5 sm:px-4 rounded-2xl font-bold bg-gradient-to-b from-[#fae39c] via-[#e8b948] to-[#c99124] hover:from-[#fff0bc] hover:via-[#f0c558] hover:to-[#d39c2b] text-[#261005] flex items-center justify-between gap-3 transition-all duration-200 overflow-hidden cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/80 disabled:opacity-70 disabled:cursor-wait ${
+                          className={`relative group w-full max-w-[320px] sm:max-w-[368px] min-h-[54px] sm:min-h-[58px] mx-auto py-2.5 sm:py-3 px-3.5 sm:px-4 rounded-2xl font-bold flex items-center justify-between gap-3 transition-all duration-200 overflow-hidden cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80 disabled:opacity-70 disabled:cursor-wait ${
                             theme === 'light'
-                              ? 'border border-[#8a5310]/45 shadow-[0_10px_24px_rgba(146,84,12,0.26),inset_0_1px_0_rgba(255,255,255,0.85)]'
-                              : 'border border-[#fff4cc]/80 shadow-[0_12px_28px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.65)]'
+                              ? 'bg-gradient-to-b from-[#3d2819] via-[#2b1a10] to-[#1e110a] hover:from-[#493020] hover:via-[#342014] hover:to-[#24150c] text-[#f9e9c4] border border-[#c8a35a]/75 shadow-[0_12px_28px_rgba(48,29,14,0.28),inset_0_1px_0_rgba(255,236,195,0.22)]'
+                              : 'bg-gradient-to-b from-[#f6df9d] via-[#dfc070] to-[#c2993d] hover:from-[#fbe9b4] hover:via-[#e8ca7d] hover:to-[#cca347] text-[#23140b] border border-[#fff4d2]/75 shadow-[0_12px_28px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.65)]'
                           }`}
                         >
                           {/* Subtle Inner Hairline Frame */}
-                          <span className="pointer-events-none absolute inset-[3px] rounded-[13px] border border-[#fff9e2]/45 z-[1]" />
+                          <span
+                            className={`pointer-events-none absolute inset-[3px] rounded-[13px] border z-[1] ${
+                              theme === 'light' ? 'border-[#e6c678]/28' : 'border-[#fff9e2]/45'
+                            }`}
+                          />
 
                           {/* Hover-Only Diagonal Light Sheen */}
-                          <span className="pointer-events-none absolute inset-0 z-[1] -translate-x-full bg-gradient-to-r from-transparent via-white/45 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+                          <span className="pointer-events-none absolute inset-0 z-[1] -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
 
                           {/* Left Embossed Envelope Medallion */}
-                          <span className="relative z-[2] w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-b from-[#33131d] to-[#1a080e] text-[#f6d983] border border-[#f5d06b]/45 flex items-center justify-center shadow-sm shrink-0 transition-transform duration-200 group-hover:scale-105">
-                            <MailOpen className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-[#f6d983]" />
+                          <span
+                            className={`relative z-[2] w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shadow-sm shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+                              theme === 'light'
+                                ? 'bg-gradient-to-b from-[#f4dc96] to-[#cda349] text-[#2b1a10] border border-[#fff4d6]/70'
+                                : 'bg-gradient-to-b from-[#33131d] to-[#1a080e] text-[#f6d983] border border-[#f5d06b]/45'
+                            }`}
+                          >
+                            <MailOpen className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
                           </span>
 
                           {/* Center Text Hierarchy */}
                           <span className="relative z-[2] flex flex-col items-center justify-center flex-1 min-w-0 px-1 text-center">
                             <span
-                              className="text-[#261005] font-bold tracking-wide text-[14px] sm:text-[15px] leading-snug truncate max-w-full"
+                              className={`font-bold tracking-wide text-[14px] sm:text-[15px] leading-snug truncate max-w-full ${
+                                theme === 'light' ? 'text-[#fbf0d6]' : 'text-[#23140b]'
+                              }`}
                               style={{ fontFamily: "'Noto Serif Khmer', serif" }}
                             >
                               {isOpening
                                 ? (language === 'kh' ? 'កំពុងបើកសំបុត្រ...' : 'Opening Invitation...')
                                 : (language === 'kh' ? 'បើកសំបុត្រអញ្ជើញ' : 'Open Invitation')}
                             </span>
-                            <span className="text-[10.5px] sm:text-[11px] font-semibold text-[#4a250a]/85 tracking-wide leading-tight mt-0.5 truncate max-w-full">
+                            <span
+                              className={`text-[10.5px] sm:text-[11px] font-medium tracking-wide leading-tight mt-0.5 truncate max-w-full ${
+                                theme === 'light' ? 'text-[#e5c988]/85' : 'text-[#4a250a]/85'
+                              }`}
+                            >
                               {language === 'kh' ? 'ចុចដើម្បីទស្សនាធៀប' : 'Tap to view invitation'}
                             </span>
                           </span>
 
                           {/* Right Functional Directional Affordance */}
-                          <span className="relative z-[2] w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#261005]/10 border border-[#261005]/15 flex items-center justify-center text-[#261005] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:bg-[#261005]/15 shrink-0">
+                          <span
+                            className={`relative z-[2] w-8 h-8 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center transition-transform duration-200 group-hover:translate-x-0.5 shrink-0 ${
+                              theme === 'light'
+                                ? 'bg-[#f6df9d]/12 border-[#f6df9d]/25 text-[#f6df9d] group-hover:bg-[#f6df9d]/20'
+                                : 'bg-[#261005]/10 border-[#261005]/15 text-[#261005] group-hover:bg-[#261005]/15'
+                            }`}
+                          >
                             <ChevronRight className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
                           </span>
                         </motion.button>

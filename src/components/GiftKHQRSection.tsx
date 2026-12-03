@@ -32,6 +32,7 @@ export default function GiftKHQRSection({
   eventType,
 }: GiftKHQRSectionProps) {
   const isHousewarming = eventType === 'housewarming';
+  const isEngagement = eventType === 'engagement';
   const [currency, setCurrency] = useState<'USD' | 'KHR'>('USD');
   const [copied, setCopied] = useState(false);
 
@@ -58,6 +59,8 @@ export default function GiftKHQRSection({
   // Determine gift context label based on event
   const giftContextLabelKh = isHousewarming
     ? 'ចំណងដៃឡើងគេហដ្ឋានថ្មី'
+    : isEngagement
+    ? 'ចំណងដៃពិធីភ្ជាប់ពាក្យ'
     : singlePerson
     ? 'កាដូជូនពរ (Gift)'
     : groom.includes('ឡើង') || bride.includes('ឡើង')
@@ -65,6 +68,8 @@ export default function GiftKHQRSection({
     : 'ចំណងដៃ និងសេចក្តីជូនពរ';
   const giftContextLabelEn = isHousewarming
     ? 'Housewarming Gift'
+    : isEngagement
+    ? 'Engagement Gift & Blessings'
     : singlePerson
     ? 'Celebration Gift'
     : 'Gift & Best Wishes';
@@ -100,6 +105,10 @@ export default function GiftKHQRSection({
               ? theme === 'light'
                 ? 'bg-emerald-900/10 border-emerald-700/30'
                 : 'bg-emerald-950/60 border-emerald-400/35'
+              : isEngagement
+              ? theme === 'light'
+                ? 'bg-[#f5ebd7] border-[#b59356]/40'
+                : 'bg-[#2a1f19]/90 border-[#d6b66f]/40'
               : theme === 'light'
               ? 'bg-amber-100/60 border-amber-300/50'
               : 'bg-amber-950/40 border-amber-500/30'
@@ -124,6 +133,10 @@ export default function GiftKHQRSection({
             ? language === 'kh'
               ? 'លោកអ្នកអាចចូលរួមចងដៃអបអរសាទរគេហដ្ឋានថ្មី តាមរយៈប្រព័ន្ធ KHQR គ្រប់ធនាគារក្នុងប្រទេសកម្ពុជា'
               : 'You may send your housewarming blessings & gift conveniently via Bakong KHQR with any Cambodian bank'
+            : isEngagement
+            ? language === 'kh'
+              ? 'លោកអ្នកអាចចូលរួមចងដៃ និងជូនពរគូដណ្តឹង តាមរយៈប្រព័ន្ធ KHQR គ្រប់ធនាគារក្នុងប្រទេសកម្ពុជា'
+              : 'You may send your engagement blessings & gift conveniently via Bakong KHQR with any Cambodian bank'
             : language === 'kh'
             ? 'លោកអ្នកអាចចូលរួមចងដៃគូស្វាមីភរិយាថ្មី តាមរយៈប្រព័ន្ធ KHQR គ្រប់ធនាគារក្នុងប្រទេសកម្ពុជា'
             : 'You may send your wedding blessings & gift conveniently via Bakong KHQR with any Cambodian bank'}

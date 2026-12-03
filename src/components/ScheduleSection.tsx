@@ -107,6 +107,10 @@ export default function ScheduleSection({
                 ? theme === 'light'
                   ? 'bg-emerald-900/10 border-emerald-700/30'
                   : 'bg-emerald-950/60 border-emerald-400/35'
+                : isEngagement
+                ? theme === 'light'
+                  ? 'bg-[#f5ebd7] border-[#b59356]/40'
+                  : 'bg-[#2a1f19]/90 border-[#d6b66f]/40'
                 : 'bg-amber-950/50 border-amber-500/30'
             }`}
           >

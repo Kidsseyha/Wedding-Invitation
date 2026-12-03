@@ -144,13 +144,14 @@ export function sanitizeWeddingEvent(rawEvent: any): WeddingEvent {
     resolvedType === 'engagement' &&
     (!rawCoverBg ||
       String(rawCoverBg).includes('free-background') ||
+      String(rawCoverBg).includes('image_6e49a03a.png') ||
       isTradWeddingDefaultCover(rawCoverBg));
   const sanitizedCoverBg =
     resolvedType === 'anniversary' &&
     (!rawCoverBg || String(rawCoverBg).includes('unsplash.com'))
       ? '/assets/images/khmer_anniversary_silk_bg_1794794578031.jpg'
       : isEngagementGenericCoverBg
-      ? '/assets/aistudio/image_6e49a03a.png'
+      ? '/assets/aistudio/videoframe_449_a8254996.png'
       : isModernWedding && isTradWeddingDefaultCover(rawCoverBg)
       ? modernPreset?.config?.cover_background
       : rawCoverBg;

@@ -152,7 +152,7 @@ export default function CoverInfoEditor({
     : isHousewarming
     ? '/assets/images/khmer_nature_housewarming_bg_1794537019312.jpg'
     : isEngagement
-    ? '/assets/aistudio/image_6e49a03a.png'
+    ? '/assets/aistudio/videoframe_449_a8254996.png'
     : isBirthday
     ? 'https://images.unsplash.com/photo-1513151233558-d860c5398176?q=80&w=1200&auto=format&fit=crop'
     : isModernWedding

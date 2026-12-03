@@ -39,6 +39,7 @@ export default function WishesSection({
   ownerId,
 }: WishesSectionProps) {
   const isHousewarming = eventType === 'housewarming';
+  const isEngagement = eventType === 'engagement';
   const effectiveEventId = eventId || DEFAULT_PRESET_EVENT_ID;
   const effectiveOwnerId = ownerId || extractScopeFromEventId(effectiveEventId) || resolveUserScope().scopeId;
   const wishesStorageKey = `wedding_wishes_list__${effectiveEventId}`;
@@ -484,6 +485,10 @@ export default function WishesSection({
                 ? theme === 'light'
                   ? 'bg-emerald-900/10 border-emerald-700/30'
                   : 'bg-emerald-950/60 border-emerald-400/35'
+                : isEngagement
+                ? theme === 'light'
+                  ? 'bg-[#f5ebd7] border-[#b59356]/40'
+                  : 'bg-[#2a1f19]/90 border-[#d6b66f]/40'
                 : theme === 'light'
                 ? 'bg-amber-100/60 border-amber-300/50'
                 : 'bg-amber-950/40 border-amber-500/30'
@@ -517,6 +522,10 @@ export default function WishesSection({
             ? language === 'kh'
               ? 'សូមផ្ញើសារជូនពរសិរីសួស្តីដល់ម្ចាស់គេហដ្ឋានថ្មីដោយសម្ងាត់'
               : 'Send your heartfelt housewarming blessings privately to the hosts.'
+            : isEngagement
+            ? language === 'kh'
+              ? 'សូមផ្ញើសារជូនពរដ៏មានអត្ថន័យដោយសម្ងាត់ជូនដល់គូដណ្តឹង'
+              : 'Send your heartfelt engagement blessings privately to the couple.'
             : language === 'kh'
             ? 'សូមផ្ញើសារជូនពរដ៏មានអត្ថន័យដោយសម្ងាត់ជូនដល់គូស្វាមីភរិយាថ្មី'
             : 'Send your heartfelt blessing privately to the newlyweds.'}

@@ -2814,13 +2814,15 @@ export default function App() {
           config.photo_gallary.photo4,
         ].filter(Boolean);
 
-  const isHousewarmingOrEngagement = isHousewarming || isEngagement;
-
   const rootBgColor = isAnniversary
     ? theme === 'light'
       ? '#f5ede0'
       : '#120509'
-    : isHousewarmingOrEngagement
+    : isEngagement
+    ? theme === 'light'
+      ? '#ede7dc'
+      : '#15110e'
+    : isHousewarming
     ? theme === 'light'
       ? '#eef4ea'
       : '#041710'
@@ -2833,7 +2835,11 @@ export default function App() {
     ? theme === 'light'
       ? 'text-[#3d241c]'
       : 'text-[#fdf4e3]'
-    : isHousewarmingOrEngagement
+    : isEngagement
+    ? theme === 'light'
+      ? 'text-[#2b1c12]'
+      : 'text-[#f8efe0]'
+    : isHousewarming
     ? theme === 'light'
       ? 'text-[#103b2a]'
       : 'text-[#fef8e8]'
@@ -2846,7 +2852,11 @@ export default function App() {
     ? theme === 'light'
       ? 'bg-[#fcf7eb] text-[#3d241c] border-[#946212]/35 shadow-[0_24px_70px_rgba(115,19,37,0.12)]'
       : 'bg-[#1a070d] text-[#fdf4e3] border-[#f4cb5c]/35 shadow-[0_28px_80px_rgba(10,2,5,0.88)]'
-    : isHousewarmingOrEngagement
+    : isEngagement
+    ? theme === 'light'
+      ? 'bg-[#faf6ee] text-[#2b1c12] border-[#bfa270]/40 shadow-[0_24px_70px_rgba(74,52,25,0.14)]'
+      : 'bg-[#1d1612] text-[#f8efe0] border-[#d6b66f]/35 shadow-[0_28px_80px_rgba(0,0,0,0.85)]'
+    : isHousewarming
     ? theme === 'light'
       ? 'bg-[#faf7ee] text-[#103b2a] border-[#8a5a10]/30 shadow-[0_24px_70px_rgba(16,59,42,0.14)]'
       : 'bg-[#061f17] text-[#fef8e8] border-[#d4af37]/35 shadow-[0_28px_80px_rgba(2,14,10,0.85)]'
@@ -2860,7 +2870,11 @@ export default function App() {
     ? theme === 'light'
       ? '#731325'
       : '#f4cb5c'
-    : isHousewarmingOrEngagement
+    : isEngagement
+    ? theme === 'light'
+      ? '#7d5318'
+      : '#ebd088'
+    : isHousewarming
     ? theme === 'light'
       ? '#0e5c40'
       : '#f4cb5c'
@@ -2869,7 +2883,11 @@ export default function App() {
     ? theme === 'light'
       ? '#2d1814'
       : '#eedcc8'
-    : isHousewarmingOrEngagement
+    : isEngagement
+    ? theme === 'light'
+      ? '#3d281a'
+      : '#ead9be'
+    : isHousewarming
     ? theme === 'light'
       ? '#1d4332'
       : '#d8ece1'
@@ -2878,6 +2896,10 @@ export default function App() {
     ? theme === 'light'
       ? '#946212'
       : '#f4cb5c'
+    : isEngagement
+    ? theme === 'light'
+      ? '#96651c'
+      : '#e8c776'
     : theme === 'light'
     ? '#8a5a10'
     : '#f4cb5c';
@@ -2967,14 +2989,14 @@ export default function App() {
           <div
             aria-hidden="true"
             className={`fixed inset-0 bg-cover bg-center pointer-events-none z-0 transition-opacity duration-500 ${
-              theme === 'light' ? 'opacity-25' : 'opacity-25'
+              isEngagement && theme === 'light' ? 'opacity-45' : 'opacity-25'
             }`}
             style={{
               backgroundImage: `url(${
                 isAnniversary
                   ? khmerAnnivSilkBg
                   : isEngagement
-                  ? '/assets/aistudio/image_6e49a03a.png'
+                  ? '/assets/aistudio/videoframe_449_a8254996.png'
                   : khmerNatureBg
               })`,
             }}
@@ -2986,6 +3008,10 @@ export default function App() {
                 ? theme === 'light'
                   ? 'bg-gradient-to-b from-[#f6efe0]/88 via-[#fcf7eb]/82 to-[#efe3cf]/92'
                   : 'bg-gradient-to-b from-[#120509]/88 via-[#1a070d]/82 to-[#0e0306]/92'
+                : isEngagement
+                ? theme === 'light'
+                  ? 'bg-gradient-to-b from-[#ede7dc]/78 via-[#f7f3eb]/72 to-[#e4ddd0]/85'
+                  : 'bg-gradient-to-b from-[#15110e]/85 via-[#1d1612]/80 to-[#120e0b]/90'
                 : theme === 'light'
                 ? 'bg-gradient-to-b from-[#eef4ea]/85 via-[#f6f3e8]/80 to-[#e5eee0]/90'
                 : 'bg-gradient-to-b from-[#03130d]/85 via-[#051d14]/80 to-[#020f0a]/90'
@@ -3507,10 +3533,10 @@ export default function App() {
         <header className="relative w-full overflow-hidden text-center z-10">
           {/* Royal Corner Kbach Ornaments on Hero Header */}
           <div className="absolute top-2 left-2 z-20 pointer-events-none">
-            <KhmerCornerKbach position="top-left" className="w-12 h-12 sm:w-16 sm:h-16" color={isAnniversary ? hwGoldColor : undefined} />
+            <KhmerCornerKbach position="top-left" className="w-12 h-12 sm:w-16 sm:h-16" color={(isAnniversary || isEngagement) ? hwGoldColor : undefined} />
           </div>
           <div className="absolute top-2 right-2 z-20 pointer-events-none">
-            <KhmerCornerKbach position="top-right" className="w-12 h-12 sm:w-16 sm:h-16" color={isAnniversary ? hwGoldColor : undefined} />
+            <KhmerCornerKbach position="top-right" className="w-12 h-12 sm:w-16 sm:h-16" color={(isAnniversary || isEngagement) ? hwGoldColor : undefined} />
           </div>
 
           {/* Middle Card Header Background Wallpaper */}
@@ -3519,7 +3545,8 @@ export default function App() {
             const hasCustomMidBg =
               Boolean(rawMidBg) &&
               !rawMidBg.includes('template-1/free-background.jpg') &&
-              !rawMidBg.includes('contents/cover-2.jpg');
+              !rawMidBg.includes('contents/cover-2.jpg') &&
+              !rawMidBg.includes('image_6e49a03a.png');
 
             if (isHousewarming || isEngagement || isAnniversary) {
               const effectiveMidBg = hasCustomMidBg
@@ -3527,14 +3554,20 @@ export default function App() {
                 : isAnniversary
                 ? khmerAnnivSilkBg
                 : isEngagement
-                ? '/assets/aistudio/image_6e49a03a.png'
+                ? '/assets/aistudio/videoframe_449_a8254996.png'
                 : khmerNatureBg;
 
               return (
                 <>
                   {!config.hide_main_background && (
                     <div
-                      className={`absolute inset-0 bg-cover bg-center ${theme === 'light' ? 'opacity-45' : 'opacity-55'}`}
+                      className={`absolute inset-0 bg-cover bg-center ${
+                        isEngagement && theme === 'light'
+                          ? 'opacity-70'
+                          : theme === 'light'
+                          ? 'opacity-45'
+                          : 'opacity-40'
+                      }`}
                       style={{
                         backgroundImage: `url(${effectiveMidBg})`,
                       }}
@@ -3547,6 +3580,10 @@ export default function App() {
                         ? theme === 'light'
                           ? 'linear-gradient(to bottom, rgba(252, 247, 235, 0.62) 0%, rgba(252, 247, 235, 0.88) 58%, #fcf7eb 100%)'
                           : 'linear-gradient(to bottom, rgba(26, 7, 13, 0.58) 0%, rgba(26, 7, 13, 0.88) 58%, #1a070d 100%)'
+                        : isEngagement
+                        ? theme === 'light'
+                          ? 'linear-gradient(to bottom, rgba(250, 246, 238, 0.35) 0%, rgba(250, 246, 238, 0.78) 62%, #faf6ee 100%)'
+                          : 'linear-gradient(to bottom, rgba(24, 18, 14, 0.58) 0%, rgba(29, 22, 18, 0.88) 62%, #1d1612 100%)'
                         : theme === 'light'
                         ? 'linear-gradient(to bottom, rgba(250, 247, 238, 0.55) 0%, rgba(250, 247, 238, 0.85) 58%, #faf7ee 100%)'
                         : 'linear-gradient(to bottom, rgba(4, 22, 16, 0.55) 0%, rgba(6, 31, 23, 0.86) 58%, #061f17 100%)',
@@ -3753,7 +3790,7 @@ export default function App() {
             })()}
 
             {/* Traditional Ornamental Khmer Divider */}
-            <KhmerDividerKbach className="w-52 sm:w-64 h-5 my-2" color={(isHousewarming || isAnniversary) ? hwGoldColor : (config.primaryColor || '#f5b80f')} />
+            <KhmerDividerKbach className="w-52 sm:w-64 h-5 my-2" color={(isHousewarming || isAnniversary || isEngagement) ? hwGoldColor : (config.primaryColor || '#f5b80f')} />
 
             {/* Title */}
             <motion.div
@@ -3770,6 +3807,10 @@ export default function App() {
                     ? theme === 'light'
                       ? 'text-[#946212]'
                       : 'text-[#f4cb5c]'
+                    : isEngagement
+                    ? theme === 'light'
+                      ? 'text-[#7d5318]'
+                      : 'text-[#ebd088]'
                     : isHousewarming
                     ? theme === 'light'
                       ? 'text-[#0e5c40]'
@@ -3782,7 +3823,7 @@ export default function App() {
               <ShapedTitleText
                 text={textContent.main_title}
                 shape={config.title_text_shape}
-                color={isAnniversary ? sectionPrimaryColor : isHousewarming ? hwGoldColor : (config.primaryColor || '#f5b80f')}
+                color={(isAnniversary || isEngagement) ? sectionPrimaryColor : isHousewarming ? hwGoldColor : (config.primaryColor || '#f5b80f')}
                 fontFamily="'Moul', 'Moulpali', 'Noto Serif Khmer', serif"
                 className="text-xl sm:text-3xl md:text-4xl font-moul py-1 sm:py-1.5 leading-normal drop-shadow-[0_2px_6px_rgba(0,0,0,0.2)] px-1"
               />
@@ -3801,17 +3842,17 @@ export default function App() {
                 <>
                   <div
                     style={{
-                      color: (isHousewarming || isAnniversary) ? sectionPrimaryColor : (config.primaryColor || '#f5b80f'),
-                      fontFamily: (isHousewarming || isAnniversary) ? (config.cover_en_font_family || "'Playfair Display', serif") : (config.cover_en_font_family || undefined),
+                      color: (isHousewarming || isAnniversary || isEngagement) ? sectionPrimaryColor : (config.primaryColor || '#f5b80f'),
+                      fontFamily: (isHousewarming || isAnniversary || isEngagement) ? (config.cover_en_font_family || "'Cormorant Garamond', 'Playfair Display', serif") : (config.cover_en_font_family || undefined),
                     }}
-                    className={`flex flex-wrap justify-center items-center gap-x-2 gap-y-1 sm:gap-4 text-2xl sm:text-4xl md:text-5xl ${!config.cover_en_font_family && !isHousewarming && !isAnniversary ? 'font-norican' : 'font-bold'} group-hover:brightness-110 transition-all tracking-wide drop-shadow-[0_2px_8px_rgba(0,0,0,0.2)]`}
+                    className={`flex flex-wrap justify-center items-center gap-x-2 gap-y-1 sm:gap-4 text-2xl sm:text-4xl md:text-5xl ${!config.cover_en_font_family && !isHousewarming && !isAnniversary && !isEngagement ? 'font-norican' : 'font-bold'} group-hover:brightness-110 transition-all tracking-wide drop-shadow-[0_2px_8px_rgba(0,0,0,0.2)]`}
                   >
                     <span className="capitalize inline-block">
                       {event.groomEn || 'Ro Malay'}
                     </span>
                     {!event.singlePerson && (
                       <>
-                        {isHousewarming || isAnniversary ? (
+                        {isHousewarming || isAnniversary || isEngagement ? (
                           <span style={{ color: hwGoldColor }} className="inline-flex items-center mx-1.5 shrink-0 font-serif italic text-xl sm:text-3xl">
                             &amp;
                           </span>
@@ -3825,7 +3866,7 @@ export default function App() {
                     )}
                   </div>
                   <p
-                    style={{ color: (isHousewarming || isAnniversary) ? sectionTextColor : (config.textColor || '#f5b80f') }}
+                    style={{ color: (isHousewarming || isAnniversary || isEngagement) ? sectionTextColor : (config.textColor || '#f5b80f') }}
                     className="text-base sm:text-lg md:text-xl font-moul mt-2 tracking-normal flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 drop-shadow-sm"
                   >
                     <span>{event.groom}</span>
@@ -3841,10 +3882,10 @@ export default function App() {
                 <>
                   <div
                     style={{
-                      color: (isHousewarming || isAnniversary) ? sectionPrimaryColor : (config.primaryColor || '#f5b80f'),
+                      color: isEngagement ? (theme === 'light' ? '#2b1a10' : '#f8efe0') : (isHousewarming || isAnniversary) ? sectionPrimaryColor : (config.primaryColor || '#f5b80f'),
                       fontFamily: "'Moulpali', serif",
                     }}
-                    className="flex flex-wrap justify-center items-center gap-x-3 gap-y-1 sm:gap-4 text-2xl sm:text-3xl md:text-4xl group-hover:brightness-110 transition-all tracking-normal drop-shadow-[0_2px_8px_rgba(0,0,0,0.2)]"
+                    className="flex flex-wrap justify-center items-center gap-x-3 gap-y-1 sm:gap-4 text-2xl sm:text-3xl md:text-4xl group-hover:brightness-110 transition-all tracking-normal drop-shadow-[0_2px_8px_rgba(0,0,0,0.14)]"
                   >
                     <span
                       style={{ fontFamily: "'Moulpali', serif" }}
@@ -3858,6 +3899,8 @@ export default function App() {
                           <Home style={{ color: hwGoldColor }} className="w-6 h-6 sm:w-7 sm:h-7 inline-block mx-1 shrink-0" />
                         ) : isAnniversary ? (
                           <Crown style={{ color: hwGoldColor }} className="w-6 h-6 sm:w-7 sm:h-7 inline-block mx-1 shrink-0" />
+                        ) : isEngagement ? (
+                          <span style={{ color: hwGoldColor }} className="font-serif italic text-xl sm:text-2xl mx-1">&amp;</span>
                         ) : (
                           <RingIcon className="w-6 h-6 sm:w-8 sm:h-8 text-amber-400 inline-block mx-1.5 shrink-0 drop-shadow-[0_2px_8px_rgba(245,158,11,0.6)] animate-pulse" />
                         )}
@@ -3872,10 +3915,10 @@ export default function App() {
                   </div>
                   <p
                     style={{
-                      color: (isHousewarming || isAnniversary) ? hwGoldColor : (config.textColor || '#f5b80f'),
-                      fontFamily: (isHousewarming || isAnniversary) ? (config.cover_en_font_family || "'Playfair Display', serif") : (config.cover_en_font_family || undefined),
+                      color: (isHousewarming || isAnniversary || isEngagement) ? hwGoldColor : (config.textColor || '#f5b80f'),
+                      fontFamily: (isHousewarming || isAnniversary || isEngagement) ? (config.cover_en_font_family || "'Cormorant Garamond', 'Playfair Display', serif") : (config.cover_en_font_family || undefined),
                     }}
-                    className={`text-xl sm:text-2xl md:text-3xl ${!config.cover_en_font_family && !isHousewarming && !isAnniversary ? 'font-norican' : 'font-semibold'} mt-2 tracking-wide flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1`}
+                    className={`text-xl sm:text-2xl md:text-3xl ${!config.cover_en_font_family && !isHousewarming && !isAnniversary && !isEngagement ? 'font-norican' : 'font-semibold'} mt-2 tracking-wide flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1`}
                   >
                     <span className="capitalize">{event.groomEn || 'Ro Malay'}</span>
                     {!event.singlePerson && (
@@ -3889,7 +3932,7 @@ export default function App() {
               )}
 
               {/* Bottom Traditional Khmer Floral Divider */}
-              <KhmerDividerKbach className="w-48 sm:w-64 h-5 mt-3" color={(isHousewarming || isAnniversary) ? hwGoldColor : (config.primaryColor || '#f5b80f')} />
+              <KhmerDividerKbach className="w-48 sm:w-64 h-5 mt-3" color={(isHousewarming || isAnniversary || isEngagement) ? hwGoldColor : (config.primaryColor || '#f5b80f')} />
             </motion.div>
 
             {/* Personalized Guest Badge / Royal Gold Ribbon Banner or Custom Envelope Frame */}
@@ -3932,6 +3975,55 @@ export default function App() {
                         fontSize: '14px',
                         lineHeight: '35px',
                         color: config.guestNameColor || '#172554',
+                      }}
+                    >
+                      {guestName && guestName !== 'Your Name'
+                        ? guestName
+                        : language === 'kh'
+                          ? 'ភ្ញៀវកិត្តិយស'
+                          : 'Honored Guest'}
+                    </span>
+                  </div>
+                </div>
+              ) : isEngagement ? (
+                <div
+                  className={`relative w-full max-w-[360px] sm:max-w-[420px] mx-auto px-6 sm:px-8 py-3.5 sm:py-4 rounded-2xl border backdrop-blur-md transition-transform duration-300 group-hover:scale-[1.015] ${
+                    theme === 'light'
+                      ? 'bg-gradient-to-b from-[#fffefb]/95 via-[#faf6ed]/94 to-[#f3ead9]/95 border-[#b59356]/50 shadow-[0_12px_28px_rgba(72,50,24,0.12),inset_0_1px_0_rgba(255,255,255,0.95)]'
+                      : 'bg-gradient-to-b from-[#281e19]/95 via-[#1f1713]/95 to-[#18120e]/95 border-[#d6b66f]/45 shadow-[0_14px_34px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,235,190,0.18)]'
+                  }`}
+                >
+                  <div
+                    className={`pointer-events-none absolute inset-[5px] rounded-[12px] border ${
+                      theme === 'light' ? 'border-[#a98445]/22' : 'border-[#e3c278]/25'
+                    }`}
+                  />
+                  <div className="relative z-10 flex items-center justify-center gap-2.5 mb-1">
+                    <span className={`h-px w-6 sm:w-8 ${theme === 'light' ? 'bg-gradient-to-r from-transparent to-[#9e7228]/55' : 'bg-gradient-to-r from-transparent to-[#e3c278]/60'}`} />
+                    <span
+                      className={`text-xs font-khmer font-semibold tracking-wide ${
+                        theme === 'light' ? 'text-[#7d5318]' : 'text-[#ebd088]'
+                      }`}
+                    >
+                      {language === 'kh'
+                        ? 'សូមគោរពអញ្ជើញ'
+                        : (textContent.subtitle && textContent.subtitle.trim() ? textContent.subtitle : 'Cordially Invited')}
+                    </span>
+                    <span className={`h-px w-6 sm:w-8 ${theme === 'light' ? 'bg-gradient-to-l from-transparent to-[#9e7228]/55' : 'bg-gradient-to-l from-transparent to-[#e3c278]/60'}`} />
+                  </div>
+                  <div className="relative z-10 flex items-center justify-center">
+                    <span
+                      className={`truncate max-w-[280px] sm:max-w-[340px] font-medium tracking-wide ${
+                        theme === 'light' ? 'text-[#2b1a10]' : 'text-[#fcf4e4]'
+                      }`}
+                      style={{
+                        fontFamily:
+                          resolveKhmerFontFamily(config.guest_name_font_family) ||
+                          urlKhmerFont ||
+                          config.guest_name_font_family ||
+                          "'Moul', serif",
+                        fontSize: '14px',
+                        lineHeight: '1.75',
                       }}
                     >
                       {guestName && guestName !== 'Your Name'
@@ -3988,7 +4080,7 @@ export default function App() {
               initial={{ opacity: 0, y: 30, scale: 0.9 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ type: 'spring', damping: 16, stiffness: 100, delay: 0.68 }}
-              style={{ color: (isHousewarming || isAnniversary) ? sectionTextColor : (config.textColor || '#f5b80f') }}
+              style={{ color: (isHousewarming || isAnniversary || isEngagement) ? sectionTextColor : (config.textColor || '#f5b80f') }}
               className="space-y-3.5 text-xs sm:text-sm font-khmer my-4"
             >
               <div
@@ -3998,6 +4090,10 @@ export default function App() {
                     ? theme === 'light'
                       ? 'bg-[#fffdf8]/95 border-[#946212]/35 shadow-[0_6px_22px_rgba(115,19,37,0.1)]'
                       : 'bg-gradient-to-r from-[#230911]/95 via-[#380e1b]/95 to-[#230911]/95 border-[#f4cb5c]/50 shadow-[0_6px_24px_rgba(0,0,0,0.45)]'
+                    : isEngagement
+                    ? theme === 'light'
+                      ? 'bg-[#fffefb]/95 border-[#b59356]/45 shadow-[0_6px_22px_rgba(72,50,24,0.1)]'
+                      : 'bg-gradient-to-r from-[#241b16]/95 via-[#2e231c]/95 to-[#241b16]/95 border-[#d6b66f]/45 shadow-[0_6px_24px_rgba(0,0,0,0.45)]'
                     : isHousewarming
                     ? theme === 'light'
                       ? 'bg-[#f4f7f1]/95 border-emerald-700/35 shadow-[0_6px_22px_rgba(16,59,42,0.1)]'
@@ -4013,6 +4109,10 @@ export default function App() {
                       ? theme === 'light'
                         ? 'bg-[#f6ebd3] text-[#731325] border-[#946212]/25'
                         : 'bg-[#4d1223]/60 border-[#f4cb5c]/40 text-[#f4cb5c]'
+                      : isEngagement
+                      ? theme === 'light'
+                        ? 'bg-[#f5ebd7] text-[#7d5318] border-[#b59356]/35'
+                        : 'bg-[#362820] border-[#d6b66f]/40 text-[#ebd088]'
                       : isHousewarming
                       ? theme === 'light'
                         ? 'bg-emerald-100 text-[#0e5c40] border-emerald-700/25'
@@ -4033,6 +4133,10 @@ export default function App() {
                         ? theme === 'light'
                           ? 'text-[#3d241c]'
                           : 'text-[#fdf4e3]'
+                        : isEngagement
+                        ? theme === 'light'
+                          ? 'text-[#2b1c12]'
+                          : 'text-[#f8efe0]'
                         : isHousewarming
                         ? theme === 'light'
                           ? 'text-[#103b2a]'
@@ -4057,13 +4161,13 @@ export default function App() {
 
               <div
                 onClick={() => handleOpenEditor('design')}
-                style={{ color: (isHousewarming || isAnniversary) ? sectionTextColor : (config.textColor || '#f5b80f') }}
+                style={{ color: (isHousewarming || isAnniversary || isEngagement) ? sectionTextColor : (config.textColor || '#f5b80f') }}
                 className="flex items-center justify-center gap-2 px-4 py-1.5 max-w-md mx-auto text-center opacity-90 hover:opacity-100 hover:scale-[1.02] active:scale-95 transition-all cursor-pointer group leading-relaxed rounded-xl hover:bg-amber-500/10 border border-transparent hover:border-amber-500/30"
                 title={language === 'kh' ? 'ចុចដើម្បីកែប្រែព័ត៌មាន និងការរចនា / Click to edit in Design settings' : 'Click to edit in Design settings'}
               >
-                <MapPin className="w-4 h-4 shrink-0 group-hover:scale-110 transition-transform" style={{ color: (isHousewarming || isAnniversary) ? hwGoldColor : '#f5b80f' }} />
+                <MapPin className="w-4 h-4 shrink-0 group-hover:scale-110 transition-transform" style={{ color: (isHousewarming || isAnniversary || isEngagement) ? hwGoldColor : '#f5b80f' }} />
                 <span className="transition-colors font-khmer">{language === 'kh' ? event.location : (event.locationEn || event.location)}</span>
-                <Edit3 className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity ml-1" style={{ color: (isHousewarming || isAnniversary) ? hwGoldColor : '#f5b80f' }} />
+                <Edit3 className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity ml-1" style={{ color: (isHousewarming || isAnniversary || isEngagement) ? hwGoldColor : '#f5b80f' }} />
               </div>
             </motion.div>
 
@@ -4075,14 +4179,14 @@ export default function App() {
               className="mt-10 mb-2 flex flex-col items-center gap-1.5 opacity-80 hover:opacity-100 transition-opacity"
             >
               <span
-                style={{ color: (isHousewarming || isAnniversary) ? hwGoldColor : undefined }}
-                className={`text-xs font-khmer ${(isHousewarming || isAnniversary) ? '' : 'text-amber-300 tracking-wider'}`}
+                style={{ color: (isHousewarming || isAnniversary || isEngagement) ? hwGoldColor : undefined }}
+                className={`text-xs font-khmer ${(isHousewarming || isAnniversary || isEngagement) ? '' : 'text-amber-300 tracking-wider'}`}
               >
                 {language === 'kh' ? 'សូមអូសចុះក្រោម' : 'Scroll down'}
               </span>
               <ChevronDown
-                style={{ color: (isHousewarming || isAnniversary) ? hwGoldColor : undefined }}
-                className={`w-4 h-4 animate-bounce ${(isHousewarming || isAnniversary) ? '' : 'text-amber-400'}`}
+                style={{ color: (isHousewarming || isAnniversary || isEngagement) ? hwGoldColor : undefined }}
+                className={`w-4 h-4 animate-bounce ${(isHousewarming || isAnniversary || isEngagement) ? '' : 'text-amber-400'}`}
               />
             </motion.div>
           </div>
@@ -4100,6 +4204,10 @@ export default function App() {
                 ? theme === 'light'
                   ? 'bg-gradient-to-b from-[#fffdf8] via-[#fcf7eb] to-[#f8eedb] border-[#946212]/30 shadow-[0_15px_40px_rgba(115,19,37,0.09)]'
                   : 'bg-gradient-to-b from-[#2b0b15]/95 via-[#1f0810]/95 to-[#16050b]/95 border-[#f4cb5c]/40 shadow-[0_20px_50px_rgba(0,0,0,0.65)]'
+                : isEngagement
+                ? theme === 'light'
+                  ? 'bg-gradient-to-b from-[#fffefb] via-[#faf6ed] to-[#f4ead7] border-[#bfa270]/40 shadow-[0_15px_40px_rgba(72,50,24,0.1)]'
+                  : 'bg-gradient-to-b from-[#261d18]/95 via-[#1f1713]/95 to-[#18120e]/95 border-[#d6b66f]/40 shadow-[0_20px_50px_rgba(0,0,0,0.65)]'
                 : isHousewarming
                 ? theme === 'light'
                   ? 'bg-gradient-to-b from-[#f4f7f1] via-white to-[#eef4ea] border-emerald-700/30 shadow-[0_15px_40px_rgba(16,59,42,0.12)]'
@@ -4111,22 +4219,22 @@ export default function App() {
           >
             {/* Khmer Royal Corner Ornaments on the Formal Letter */}
             <div className="absolute top-2 left-2 pointer-events-none opacity-85">
-              <KhmerCornerKbach position="top-left" className="w-10 h-10 sm:w-12 sm:h-12" color={isAnniversary ? hwGoldColor : undefined} />
+              <KhmerCornerKbach position="top-left" className="w-10 h-10 sm:w-12 sm:h-12" color={(isAnniversary || isEngagement) ? hwGoldColor : undefined} />
             </div>
             <div className="absolute top-2 right-2 pointer-events-none opacity-85">
-              <KhmerCornerKbach position="top-right" className="w-10 h-10 sm:w-12 sm:h-12" color={isAnniversary ? hwGoldColor : undefined} />
+              <KhmerCornerKbach position="top-right" className="w-10 h-10 sm:w-12 sm:h-12" color={(isAnniversary || isEngagement) ? hwGoldColor : undefined} />
             </div>
             <div className="absolute bottom-2 left-2 pointer-events-none opacity-85">
-              <KhmerCornerKbach position="bottom-left" className="w-10 h-10 sm:w-12 sm:h-12" color={isAnniversary ? hwGoldColor : undefined} />
+              <KhmerCornerKbach position="bottom-left" className="w-10 h-10 sm:w-12 sm:h-12" color={(isAnniversary || isEngagement) ? hwGoldColor : undefined} />
             </div>
             <div className="absolute bottom-2 right-2 pointer-events-none opacity-85">
-              <KhmerCornerKbach position="bottom-right" className="w-10 h-10 sm:w-12 sm:h-12" color={isAnniversary ? hwGoldColor : undefined} />
+              <KhmerCornerKbach position="bottom-right" className="w-10 h-10 sm:w-12 sm:h-12" color={(isAnniversary || isEngagement) ? hwGoldColor : undefined} />
             </div>
 
             {/* Inner Gold Hairline Frame */}
             <div
               className={`absolute inset-2 sm:inset-3 rounded-2xl border pointer-events-none ${
-                isHousewarming || isAnniversary ? 'border-[#d4af37]/30' : 'border-amber-400/25'
+                isHousewarming || isAnniversary || isEngagement ? 'border-[#d4af37]/30' : 'border-amber-400/25'
               }`}
             />
 
@@ -4134,6 +4242,16 @@ export default function App() {
             {isAnniversary ? (
               <div className="relative z-10 w-14 h-14 rounded-full bg-gradient-to-br from-[#7c1428] via-[#991b33] to-[#5e0f1e] flex items-center justify-center mx-auto mb-4 shadow-[0_6px_20px_rgba(124,20,40,0.35)] border border-[#f4cb5c]/75">
                 <Crown className="w-7 h-7 text-[#f4cb5c]" />
+              </div>
+            ) : isEngagement ? (
+              <div
+                className={`relative z-10 w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4 border ${
+                  theme === 'light'
+                    ? 'bg-gradient-to-br from-[#3d2819] via-[#2b1a10] to-[#1e110a] text-[#f6df9d] border-[#c8a35a]/75 shadow-[0_8px_20px_rgba(48,29,14,0.25)]'
+                    : 'bg-gradient-to-br from-[#f6df9d] via-[#dfc070] to-[#c2993d] text-[#23140b] border-[#fff4d2]/75 shadow-[0_6px_20px_rgba(214,182,111,0.3)]'
+                }`}
+              >
+                <RingIcon className="w-7 h-7" />
               </div>
             ) : isHousewarming ? (
               <div className="relative z-10 w-14 h-14 rounded-full bg-gradient-to-br from-[#0e4531] via-[#156045] to-[#0a3324] flex items-center justify-center mx-auto mb-4 shadow-[0_6px_20px_rgba(16,185,129,0.28)] border border-[#f4cb5c]/70">
@@ -4148,15 +4266,15 @@ export default function App() {
             <ShapedTitleText
               text={textContent.invitation_title}
               shape={config.title_text_shape}
-              color={(isHousewarming || isAnniversary) ? sectionPrimaryColor : (config.primaryColor || '#f5b80f')}
+              color={(isHousewarming || isAnniversary || isEngagement) ? sectionPrimaryColor : (config.primaryColor || '#f5b80f')}
               fontFamily="'Moul', 'Noto Serif Khmer', serif"
               className="relative z-10 mb-2"
             />
 
-            <KhmerDividerKbach className="w-40 sm:w-52 h-4 my-2 opacity-90" color={(isHousewarming || isAnniversary) ? hwGoldColor : (config.primaryColor || '#f5b80f')} />
+            <KhmerDividerKbach className="w-40 sm:w-52 h-4 my-2 opacity-90" color={(isHousewarming || isAnniversary || isEngagement) ? hwGoldColor : (config.primaryColor || '#f5b80f')} />
 
             <p
-              style={{ color: (isHousewarming || isAnniversary) ? sectionTextColor : (config.textColor || '#f5b80f') }}
+              style={{ color: (isHousewarming || isAnniversary || isEngagement) ? sectionTextColor : (config.textColor || '#f5b80f') }}
               className="relative z-10 text-sm sm:text-base font-khmer leading-loose my-5 max-w-2xl mx-auto opacity-95"
             >
               {textContent.invitation_message}
@@ -4293,6 +4411,10 @@ export default function App() {
                 ? theme === 'light'
                   ? 'bg-[#fffdf8] border-[#946212]/25'
                   : 'bg-[#260a13]/90 border-[#f4cb5c]/35'
+                : isEngagement
+                ? theme === 'light'
+                  ? 'bg-[#fffefb] border-[#bfa270]/40'
+                  : 'bg-[#241b16]/90 border-[#d6b66f]/35'
                 : isHousewarming
                 ? theme === 'light'
                   ? 'bg-[#f4f7f1] border-emerald-700/25'
@@ -4336,14 +4458,14 @@ export default function App() {
         <footer className="relative z-10 pt-8 pb-16 px-6 text-center text-xs text-neutral-500 border-t border-amber-500/10">
           <div className="flex items-center justify-center gap-1.5 mb-2">
             <span
-              style={{ color: config.primaryColor || '#f5b80f' }}
+              style={{ color: isEngagement ? sectionPrimaryColor : (config.primaryColor || '#f5b80f') }}
               className="font-moul text-xs"
             >
               {event.singlePerson ? event.groom : `${event.groom} & ${event.bride}`}
             </span>
           </div>
           <div
-            style={{ color: config.textColor || '#f5b80f' }}
+            style={{ color: isEngagement ? sectionTextColor : (config.textColor || '#f5b80f') }}
             className="text-[11px] font-khmer opacity-90 flex items-center justify-center gap-1.5 flex-wrap"
           >
             <span>{language === 'kh' ? 'រៀបចំឡើងដោយក្តីស្រឡាញ់តាមរយៈ' : 'Crafted with love via'}</span>

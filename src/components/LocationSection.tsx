@@ -32,6 +32,7 @@ export default function LocationSection({
   const [copied, setCopied] = useState(false);
   const isHousewarming = eventType === 'housewarming';
   const isAnniversary = eventType === 'anniversary';
+  const isEngagement = eventType === 'engagement';
 
   const displayLocation = language === 'kh' ? locationNameKh : locationNameEn;
 
@@ -56,6 +57,10 @@ export default function LocationSection({
               ? theme === 'light'
                 ? 'bg-emerald-900/10 border-emerald-700/30'
                 : 'bg-emerald-950/60 border-emerald-400/35'
+              : isEngagement
+              ? theme === 'light'
+                ? 'bg-[#f5ebd7] border-[#b59356]/40'
+                : 'bg-[#2a1f19]/90 border-[#d6b66f]/40'
               : theme === 'light'
               ? 'bg-amber-100/60 border-amber-300/50'
               : 'bg-amber-950/40 border-amber-500/30'
@@ -71,6 +76,10 @@ export default function LocationSection({
               ? language === 'kh'
                 ? 'ទីតាំងពិធីខួបអាពាហ៍ពិពាហ៍'
                 : 'Anniversary Venue'
+              : isEngagement
+              ? language === 'kh'
+                ? 'ទីតាំងពិធីភ្ជាប់ពាក្យ'
+                : 'Engagement Venue'
               : language === 'kh'
               ? 'ទីតាំងរៀបចំពិធី'
               : 'Wedding Venue'}
@@ -107,6 +116,10 @@ export default function LocationSection({
               ? theme === 'light'
                 ? 'border-emerald-700/35 shadow-[0_8px_30px_rgba(16,59,42,0.12)] bg-[#f4f7f1]'
                 : 'border-[#d4af37]/45 shadow-xl shadow-black/50 bg-[#051b14]'
+              : isEngagement
+              ? theme === 'light'
+                ? 'border-[#b59356]/50 shadow-[0_8px_30px_rgba(72,50,24,0.12)] bg-[#faf6ee]'
+                : 'border-[#d6b66f]/45 shadow-xl shadow-black/50 bg-[#241b16]'
               : theme === 'light'
               ? 'border-amber-300 shadow-[0_8px_30px_rgba(0,0,0,0.1)] bg-amber-50'
               : 'border-amber-500/40 shadow-xl shadow-black/40 bg-black/40'
