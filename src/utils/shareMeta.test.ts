@@ -10,6 +10,7 @@ import {
   resolveSelectedShareTemplateId,
 } from './shareMeta.js';
 import { sanitizeWeddingEvent } from './sanitizeEvent.js';
+import { enforceFirestoreEventBounds } from './saveHelpers.js';
 import { findUserDbEvent } from '../lib/serverIsolation.js';
 import { getScopedEventId } from '../lib/userScope.js';
 
@@ -544,3 +545,62 @@ test('buildInvitationMeta preserves custom event picture regardless of title key
   assert.ok(meta.image.includes(`id=${scopedId}`));
   assert.ok(meta.image.includes('ownerId=u_bob'));
 });
+
+test('sanitizeWeddingEvent and Firestore bounds preserve portrait resize, offsets, frame shape, and gallery transforms across reload', () => {
+  const preset = EVENT_PRESETS.find((p) => p.type === 'engagement')!;
+  const resizedEvent = {
+    ...preset.sampleEvent,
+    id: 'u_alice__engagement-ceremony-01',
+    ownerId: 'u_alice',
+    image: 'https://cdn.example.com/engagement-custom.jpg',
+    config: {
+      ...preset.sampleEvent.config,
+      portrait_shape: 'heart' as const,
+      portrait_zoom: 1.75,
+      portrait_offset_x: -14,
+      portrait_offset_y: 22,
+      gallery_photo_transforms: [
+        { zoom: 1.4, offsetX: 10, offsetY: -8, fit: 'cover' as const },
+        { zoom: 1, offsetX: 0, offsetY: 0, fit: 'contain' as const },
+      ],
+    },
+    updatedAt: '2026-12-03T02:00:00.000Z',
+  };
+
+  const sanitized = sanitizeWeddingEvent(resizedEvent);
+  assert.equal(sanitized.config.portrait_shape, 'heart');
+  assert.equal(sanitized.config.portrait_zoom, 1.75);
+  assert.equal(sanitized.config.portrait_offset_x, -14);
+  assert.equal(sanitized.config.portrait_offset_y, 22);
+  assert.deepEqual(sanitized.config.gallery_photo_transforms?.[0], {
+    zoom: 1.4,
+    offsetX: 10,
+    offsetY: -8,
+    fit: 'cover',
+    customized: true,
+  });
+
+  const bounded = enforceFirestoreEventBounds(sanitized, 'u_alice');
+  const rehydrated = sanitizeWeddingEvent(rehydrateEventPortraitFields(bounded)!);
+  assert.equal(rehydrated.config.portrait_shape, 'heart');
+  assert.equal(rehydrated.config.portrait_zoom, 1.75);
+  assert.equal(rehydrated.config.portrait_offset_x, -14);
+  assert.equal(rehydrated.config.portrait_offset_y, 22);
+  assert.equal(rehydrated.config.gallery_photo_transforms?.[0]?.fit, 'cover');
+  assert.equal(rehydrated.config.gallery_photo_transforms?.[0]?.zoom, 1.4);
+
+  // Also ensure string-encoded numeric values (e.g., from legacy/REST payloads) normalize cleanly
+  const fromStringValues = sanitizeWeddingEvent({
+    ...resizedEvent,
+    config: {
+      ...resizedEvent.config,
+      portrait_zoom: '1.35',
+      portrait_offset_x: '-6',
+      portrait_offset_y: '12',
+    },
+  });
+  assert.equal(fromStringValues.config.portrait_zoom, 1.35);
+  assert.equal(fromStringValues.config.portrait_offset_x, -6);
+  assert.equal(fromStringValues.config.portrait_offset_y, 12);
+});
+

@@ -60,9 +60,10 @@ import silkBlueFloralWatercolor from '../assets/images/silk_blue_floral_watercol
 
 interface DesignSettingsSectionProps {
   config: TemplateConfig;
-  onUpdateConfig: <K extends keyof TemplateConfig>(key: K, value: TemplateConfig[K]) => void;
+  onUpdateConfig: <K extends keyof TemplateConfig>(key: K, value: TemplateConfig[K]) => Promise<void> | void;
+  onUpdateConfigBatch?: (updates: Partial<TemplateConfig>) => Promise<void> | void;
   eventImage: string;
-  onUpdateEventImage: (url: string) => Promise<void> | void;
+  onUpdateEventImage: (url: string, extraConfigUpdates?: Partial<TemplateConfig>) => Promise<void> | void;
   theme?: ThemeMode;
   onSave?: () => Promise<void> | void;
   isSaving?: boolean;
@@ -625,6 +626,7 @@ function DesignFilePicker({
 export default function DesignSettingsSection({
   config,
   onUpdateConfig,
+  onUpdateConfigBatch,
   eventImage,
   onUpdateEventImage,
   theme = 'dark',
@@ -656,8 +658,52 @@ export default function DesignSettingsSection({
   const [showPresets, setShowPresets] = useState(true);
   const [justSaved, setJustSaved] = useState(false);
   const [appliedAll, setAppliedAll] = useState(false);
+  const [portraitSaveStatus, setPortraitSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const portraitSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [playingPreviewUrl, setPlayingPreviewUrl] = useState<string | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const portraitSaveSeqRef = useRef(0);
+
+  const markPortraitSavingAndSaved = async (workPromise?: Promise<void> | void) => {
+    const seq = ++portraitSaveSeqRef.current;
+    if (portraitSaveTimerRef.current) {
+      clearTimeout(portraitSaveTimerRef.current);
+      portraitSaveTimerRef.current = null;
+    }
+    setPortraitSaveStatus('saving');
+    try {
+      await workPromise;
+      if (seq !== portraitSaveSeqRef.current) return;
+      setPortraitSaveStatus('saved');
+      portraitSaveTimerRef.current = setTimeout(() => {
+        if (seq === portraitSaveSeqRef.current) {
+          setPortraitSaveStatus('idle');
+        }
+      }, 2800);
+    } catch {
+      if (seq === portraitSaveSeqRef.current) {
+        setPortraitSaveStatus('idle');
+      }
+    }
+  };
+
+  const updatePortraitConfigSingle = <K extends keyof TemplateConfig>(key: K, value: TemplateConfig[K]) => {
+    void markPortraitSavingAndSaved(onUpdateConfig(key, value));
+  };
+
+  const updatePortraitConfigBatch = (updates: Partial<TemplateConfig>) => {
+    if (onUpdateConfigBatch) {
+      void markPortraitSavingAndSaved(onUpdateConfigBatch(updates));
+    } else {
+      const entries = Object.entries(updates) as Array<[keyof TemplateConfig, any]>;
+      let lastPromise: Promise<void> | void = undefined;
+      for (const [k, v] of entries) {
+        lastPromise = onUpdateConfig(k, v);
+      }
+      void markPortraitSavingAndSaved(lastPromise);
+    }
+  };
 
   const handleApplyToAllTemplates = () => {
     try {
@@ -1431,10 +1477,13 @@ export default function DesignSettingsSection({
             previewUrl={activePortraitUrl}
             preserveOriginalQuality={true}
             onFileSelected={async (url) => {
-              onUpdateConfig('portrait_zoom', 1);
-              onUpdateConfig('portrait_offset_x', 0);
-              onUpdateConfig('portrait_offset_y', 0);
-              await onUpdateEventImage(url);
+              await markPortraitSavingAndSaved(
+                onUpdateEventImage(url, {
+                  portrait_zoom: 1,
+                  portrait_offset_x: 0,
+                  portrait_offset_y: 0,
+                })
+              );
             }}
             hideDefaultPreview={true}
             helpText="រូបភាពបង្ហាញតែនៅផ្នែកខាងលើ និងចំកណ្តាលនៃលិខិតអញ្ជើញ (Placed only in the top and middle of the invitation)"
@@ -1468,10 +1517,13 @@ export default function DesignSettingsSection({
                         <button
                           type="button"
                           onClick={() => {
-                            onUpdateConfig('portrait_zoom', 1);
-                            onUpdateConfig('portrait_offset_x', 0);
-                            onUpdateConfig('portrait_offset_y', 0);
-                            onUpdateEventImage(defaultTemplatePortrait);
+                            void markPortraitSavingAndSaved(
+                              onUpdateEventImage(defaultTemplatePortrait, {
+                                portrait_zoom: 1,
+                                portrait_offset_x: 0,
+                                portrait_offset_y: 0,
+                              })
+                            );
                           }}
                           className={`text-[10px] font-khmer font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
                             theme === 'light'
@@ -1604,21 +1656,50 @@ export default function DesignSettingsSection({
                   <span className={`text-xs font-bold font-khmer ${theme === 'light' ? 'text-amber-950' : 'text-amber-200'}`}>
                     ពង្រីក / បង្រួម និងតម្រឹមរូបភាពឱ្យសមនឹងស៊ុម (Zoom &amp; Fit to Frame Shape):
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdateConfig('portrait_zoom', 1);
-                      onUpdateConfig('portrait_offset_x', 0);
-                      onUpdateConfig('portrait_offset_y', 0);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-khmer font-bold border transition-all active:scale-95 cursor-pointer ${
-                      theme === 'light'
-                        ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-300'
-                        : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/30'
-                    }`}
-                  >
-                    កំណត់ដើមវិញ (Reset 100%)
-                  </button>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {portraitSaveStatus !== 'idle' && (
+                      <span
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-khmer font-bold border flex items-center gap-1 ${
+                          portraitSaveStatus === 'saving'
+                            ? theme === 'light'
+                              ? 'bg-amber-50 text-amber-800 border-amber-300'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                            : theme === 'light'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                            : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        }`}
+                      >
+                        {portraitSaveStatus === 'saving' ? (
+                          <>
+                            <RefreshCw className="w-2.5 h-2.5 animate-spin" />
+                            <span>កំពុងរក្សាទុកទៅ Server...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check className="w-2.5 h-2.5" />
+                            <span>បានរក្សាទុកទៅ Server ✓</span>
+                          </>
+                        )}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updatePortraitConfigBatch({
+                          portrait_zoom: 1,
+                          portrait_offset_x: 0,
+                          portrait_offset_y: 0,
+                        });
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-khmer font-bold border transition-all active:scale-95 cursor-pointer ${
+                        theme === 'light'
+                          ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-300'
+                          : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/30'
+                      }`}
+                    >
+                      កំណត់ដើមវិញ (Reset 100%)
+                    </button>
+                  </div>
                 </div>
 
                 {/* Zoom In / Zoom Out Controls */}
@@ -1634,7 +1715,7 @@ export default function DesignSettingsSection({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => onUpdateConfig('portrait_zoom', clampZoom(portraitZoom - 0.1))}
+                      onClick={() => updatePortraitConfigSingle('portrait_zoom', clampZoom(portraitZoom - 0.1))}
                       className={`px-2.5 py-1.5 rounded-xl border font-bold text-xs transition-all active:scale-95 cursor-pointer ${
                         theme === 'light'
                           ? 'bg-white hover:bg-amber-50 text-amber-950 border-amber-300'
@@ -1650,12 +1731,12 @@ export default function DesignSettingsSection({
                       max="3"
                       step="0.05"
                       value={portraitZoom}
-                      onChange={(e) => onUpdateConfig('portrait_zoom', parseFloat(e.target.value))}
+                      onChange={(e) => updatePortraitConfigSingle('portrait_zoom', parseFloat(e.target.value))}
                       className="flex-1 accent-amber-500 h-2 bg-neutral-200 dark:bg-neutral-800 rounded-lg cursor-pointer"
                     />
                     <button
                       type="button"
-                      onClick={() => onUpdateConfig('portrait_zoom', clampZoom(portraitZoom + 0.1))}
+                      onClick={() => updatePortraitConfigSingle('portrait_zoom', clampZoom(portraitZoom + 0.1))}
                       className={`px-2.5 py-1.5 rounded-xl border font-bold text-xs transition-all active:scale-95 cursor-pointer ${
                         theme === 'light'
                           ? 'bg-white hover:bg-amber-50 text-amber-950 border-amber-300'
@@ -1683,7 +1764,7 @@ export default function DesignSettingsSection({
                       max="50"
                       step="1"
                       value={portraitOffsetX}
-                      onChange={(e) => onUpdateConfig('portrait_offset_x', parseInt(e.target.value, 10))}
+                      onChange={(e) => updatePortraitConfigSingle('portrait_offset_x', parseInt(e.target.value, 10))}
                       className="w-full accent-amber-500 h-1.5 bg-neutral-200 dark:bg-neutral-800 rounded-lg cursor-pointer"
                     />
                   </div>
@@ -1701,7 +1782,7 @@ export default function DesignSettingsSection({
                       max="50"
                       step="1"
                       value={portraitOffsetY}
-                      onChange={(e) => onUpdateConfig('portrait_offset_y', parseInt(e.target.value, 10))}
+                      onChange={(e) => updatePortraitConfigSingle('portrait_offset_y', parseInt(e.target.value, 10))}
                       className="w-full accent-amber-500 h-1.5 bg-neutral-200 dark:bg-neutral-800 rounded-lg cursor-pointer"
                     />
                   </div>
@@ -1723,7 +1804,7 @@ export default function DesignSettingsSection({
                         <button
                           key={`picker-shape-${shape.id}`}
                           type="button"
-                          onClick={() => onUpdateConfig('portrait_shape', shape.id)}
+                          onClick={() => updatePortraitConfigSingle('portrait_shape', shape.id)}
                           className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-1.5 active:scale-95 cursor-pointer ${
                             isSelected
                               ? 'border-amber-400 ring-2 ring-amber-400/40 font-bold bg-amber-400/20 ' +
@@ -1775,6 +1856,49 @@ export default function DesignSettingsSection({
                         </button>
                       );
                     })}
+                  </div>
+
+                  {/* Direct Save Resize & Frame Shape to Server Action Bar */}
+                  <div className="pt-2 flex items-center justify-between gap-2 flex-wrap">
+                    <span className={`text-[10.5px] font-khmer ${theme === 'light' ? 'text-amber-900/80' : 'text-amber-300/80'}`}>
+                      ការផ្លាស់ប្តូរទំហំរូបភាព និងស៊ុមរូបថតត្រូវបានរក្សាទុកទៅ Server ដោយស្វ័យប្រវត្តិ និងពេលចុចផ្ទុកឡើងវិញ (Reload)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updatePortraitConfigBatch({
+                          portrait_shape: currentPortraitShape,
+                          portrait_zoom: portraitZoom,
+                          portrait_offset_x: portraitOffsetX,
+                          portrait_offset_y: portraitOffsetY,
+                        });
+                      }}
+                      disabled={isSaving}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-khmer font-bold border flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-sm ${
+                        portraitSaveStatus === 'saved'
+                          ? 'bg-emerald-500 text-white border-emerald-400'
+                          : theme === 'light'
+                          ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-neutral-950 border-amber-500'
+                          : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-neutral-950 border-amber-400'
+                      }`}
+                    >
+                      {portraitSaveStatus === 'saving' ? (
+                        <>
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          <span>កំពុងរក្សាទុកទៅ Server...</span>
+                        </>
+                      ) : portraitSaveStatus === 'saved' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>បានរក្សាទុកទំហំ &amp; ស៊ុមទៅ Server ✓</span>
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-3.5 h-3.5" />
+                          <span>រក្សាទុកទំហំ &amp; ស៊ុមរូបភាពទៅ Server</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
               </div>

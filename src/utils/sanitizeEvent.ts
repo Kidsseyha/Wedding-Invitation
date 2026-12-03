@@ -214,14 +214,46 @@ export function sanitizeWeddingEvent(rawEvent: any): WeddingEvent {
       ...(Array.isArray(cleanEvent.config?.gallery_photo_transforms)
         ? {
             gallery_photo_transforms: cleanEvent.config.gallery_photo_transforms.map((t) =>
-              t && t.customized === true
-                ? t
+              t &&
+              (t.customized === true ||
+                (typeof t.zoom === 'number' && t.zoom !== 1) ||
+                (typeof t.offsetX === 'number' && t.offsetX !== 0) ||
+                (typeof t.offsetY === 'number' && t.offsetY !== 0) ||
+                t.fit === 'cover')
+                ? {
+                    zoom: typeof t.zoom === 'number' && !Number.isNaN(t.zoom) ? t.zoom : 1,
+                    offsetX: typeof t.offsetX === 'number' && !Number.isNaN(t.offsetX) ? t.offsetX : 0,
+                    offsetY: typeof t.offsetY === 'number' && !Number.isNaN(t.offsetY) ? t.offsetY : 0,
+                    fit: t.fit === 'cover' ? ('cover' as const) : ('contain' as const),
+                    customized: true,
+                  }
                 : { zoom: 1, offsetX: 0, offsetY: 0, fit: 'contain' as const }
             ),
           }
         : {}),
       background_music: backgroundMusic,
       portrait_shape: cleanEvent.config?.portrait_shape || 'circle',
+      portrait_zoom:
+        typeof cleanEvent.config?.portrait_zoom === 'number' && !Number.isNaN(cleanEvent.config.portrait_zoom)
+          ? cleanEvent.config.portrait_zoom
+          : typeof (cleanEvent.config as any)?.portrait_zoom === 'string' &&
+            !Number.isNaN(parseFloat((cleanEvent.config as any).portrait_zoom))
+          ? parseFloat((cleanEvent.config as any).portrait_zoom)
+          : 1,
+      portrait_offset_x:
+        typeof cleanEvent.config?.portrait_offset_x === 'number' && !Number.isNaN(cleanEvent.config.portrait_offset_x)
+          ? cleanEvent.config.portrait_offset_x
+          : typeof (cleanEvent.config as any)?.portrait_offset_x === 'string' &&
+            !Number.isNaN(parseFloat((cleanEvent.config as any).portrait_offset_x))
+          ? parseFloat((cleanEvent.config as any).portrait_offset_x)
+          : 0,
+      portrait_offset_y:
+        typeof cleanEvent.config?.portrait_offset_y === 'number' && !Number.isNaN(cleanEvent.config.portrait_offset_y)
+          ? cleanEvent.config.portrait_offset_y
+          : typeof (cleanEvent.config as any)?.portrait_offset_y === 'string' &&
+            !Number.isNaN(parseFloat((cleanEvent.config as any).portrait_offset_y))
+          ? parseFloat((cleanEvent.config as any).portrait_offset_y)
+          : 0,
     },
   } as WeddingEvent;
 }

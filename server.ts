@@ -1399,7 +1399,7 @@ app.get('/api/event', async (req, res) => {
           if (remoteFsDoc && (!remoteFsDoc.ownerId || remoteFsDoc.ownerId === dbId)) {
             const foundTs = found?.updatedAt ? new Date(found.updatedAt).getTime() : 0;
             const remoteTs = remoteFsDoc.updatedAt ? new Date(remoteFsDoc.updatedAt).getTime() : 0;
-            if (!found || remoteTs >= foundTs) {
+            if (!found || remoteTs > foundTs) {
               found = remoteFsDoc;
               userDbEvents[targetScopedId] = remoteFsDoc;
               if (remoteFsDoc.eventType) {

@@ -146,6 +146,7 @@ interface EventEditorModalProps {
   onClose: () => void;
   event: WeddingEvent;
   onSave: (updatedEvent: WeddingEvent, refreshEnvelope?: boolean) => Promise<WeddingEvent | boolean | void> | void;
+  onDraftChange?: (draftEvent: WeddingEvent) => void;
   onReset: () => void;
   theme?: ThemeMode;
   initialTab?: TabType;
@@ -205,6 +206,7 @@ export default function EventEditorModal({
   onClose,
   event,
   onSave,
+  onDraftChange,
   onReset,
   theme = 'dark',
   initialTab = 'couple',
@@ -575,6 +577,65 @@ export default function EventEditorModal({
   latestFormDataRef.current = formData;
   const latestConfigRef = useRef(formData.config);
   latestConfigRef.current = formData.config;
+  const sliderSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sliderSaveWaitersRef = useRef<Array<() => void>>([]);
+
+  const resolvePendingSliderWaiters = () => {
+    const waiters = sliderSaveWaitersRef.current.splice(0, sliderSaveWaitersRef.current.length);
+    for (const resolve of waiters) {
+      resolve();
+    }
+  };
+
+  const clearPendingSliderTimer = () => {
+    if (sliderSaveTimerRef.current) {
+      clearTimeout(sliderSaveTimerRef.current);
+      sliderSaveTimerRef.current = null;
+    }
+  };
+
+  const flushPendingSliderSave = async () => {
+    const hadPending = Boolean(sliderSaveTimerRef.current);
+    clearPendingSliderTimer();
+    if (!hadPending) {
+      resolvePendingSliderWaiters();
+      return;
+    }
+    try {
+      await onSave(latestFormDataRef.current, false);
+    } finally {
+      resolvePendingSliderWaiters();
+    }
+  };
+
+  const scheduleDebouncedSliderSave = () => {
+    clearPendingSliderTimer();
+    return new Promise<void>((resolve) => {
+      sliderSaveWaitersRef.current.push(resolve);
+      sliderSaveTimerRef.current = setTimeout(async () => {
+        sliderSaveTimerRef.current = null;
+        try {
+          await onSave(latestFormDataRef.current, false);
+        } finally {
+          resolvePendingSliderWaiters();
+        }
+      }, 160);
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      clearPendingSliderTimer();
+      resolvePendingSliderWaiters();
+    };
+  }, []);
+
+  const handleCloseModal = () => {
+    if (sliderSaveTimerRef.current) {
+      void flushPendingSliderSave();
+    }
+    onClose();
+  };
 
   const handleUpdateConfig = async <K extends keyof WeddingEvent['config']>(
     key: K,
@@ -594,6 +655,7 @@ export default function EventEditorModal({
       updatedAt: updatedTimestamp,
     };
     latestFormDataRef.current = nextEvent;
+    onDraftChange?.(nextEvent);
 
     setFormData(prev => ({
       ...prev,
@@ -604,7 +666,18 @@ export default function EventEditorModal({
       updatedAt: updatedTimestamp,
     }));
 
-    // Automatic save for image-related, background, and cover monogram style config changes
+    const debouncedSliderKeys = [
+      'portrait_zoom',
+      'portrait_offset_x',
+      'portrait_offset_y',
+      'cover_monogram_font_size',
+    ];
+    if (debouncedSliderKeys.includes(key as string)) {
+      await scheduleDebouncedSliderSave();
+      return;
+    }
+
+    // Automatic immediate save for shape selection, backgrounds, and image/style config changes
     const autoSaveKeys = [
       'event_location',
       'qr_code',
@@ -621,11 +694,7 @@ export default function EventEditorModal({
       'cover_en_name_color',
       'cover_en_font_family',
       'portrait_shape',
-      'portrait_zoom',
-      'portrait_offset_x',
-      'portrait_offset_y',
       'cover_monogram_color',
-      'cover_monogram_font_size',
       'cover_monogram_font_family',
       'cover_monogram_font_family_en',
       'cover_monogram_lang',
@@ -635,7 +704,46 @@ export default function EventEditorModal({
       'gallery_layout_style',
     ];
     if (autoSaveKeys.includes(key as string)) {
+      clearPendingSliderTimer();
+      try {
+        await onSave(nextEvent, false);
+      } finally {
+        resolvePendingSliderWaiters();
+      }
+    }
+  };
+
+  const handleUpdateConfigBatch = async (updates: Partial<WeddingEvent['config']>) => {
+    clearPendingSliderTimer();
+    const newConfig = {
+      ...latestConfigRef.current,
+      ...updates,
+    };
+    latestConfigRef.current = newConfig;
+
+    const updatedTimestamp = new Date().toISOString();
+    const nextEvent: WeddingEvent = {
+      ...latestFormDataRef.current,
+      config: newConfig,
+      eventType: currentTemplateType,
+      updatedAt: updatedTimestamp,
+    };
+    latestFormDataRef.current = nextEvent;
+    onDraftChange?.(nextEvent);
+
+    setFormData(prev => ({
+      ...prev,
+      config: {
+        ...prev.config,
+        ...updates,
+      },
+      updatedAt: updatedTimestamp,
+    }));
+
+    try {
       await onSave(nextEvent, false);
+    } finally {
+      resolvePendingSliderWaiters();
     }
   };
 
@@ -812,6 +920,7 @@ export default function EventEditorModal({
       updatedAt: updatedTimestamp,
     };
     latestFormDataRef.current = nextEvent;
+    onDraftChange?.(nextEvent);
 
     setFormData((prev) => ({
       ...prev,
@@ -819,7 +928,7 @@ export default function EventEditorModal({
       updatedAt: updatedTimestamp,
     }));
 
-    await onSave(nextEvent, false);
+    await scheduleDebouncedSliderSave();
   };
 
   const handleUpdateGalleryPhotoCaption = async (indexToUpdate: number, newCaption: string) => {
@@ -1388,6 +1497,7 @@ export default function EventEditorModal({
   };
 
   const handleSaveToTemplateAndType = async (applyToAllTypes = false) => {
+    clearPendingSliderTimer();
     try {
       setIsSaving(true);
       const timestamp = new Date().toISOString();
@@ -1411,6 +1521,7 @@ export default function EventEditorModal({
 
       // 1. Save to Firestore + Server API in parallel via parent onSave (returns confirmed DB state)
       const savedResult = await onSave(updated, false);
+      resolvePendingSliderWaiters();
 
       // 2. Update apply-to-all preset caches scoped strictly to THIS user
       if (applyToAllTypes) {
@@ -1550,7 +1661,7 @@ export default function EventEditorModal({
                 </button>
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={handleCloseModal}
                   className={`p-2 rounded-lg transition-colors ${
                     theme === 'light'
                       ? 'text-neutral-600 hover:text-neutral-900 hover:bg-amber-200/50'
@@ -2071,8 +2182,10 @@ export default function EventEditorModal({
                   <DesignSettingsSection
                     config={formData.config}
                     onUpdateConfig={handleUpdateConfig}
+                    onUpdateConfigBatch={handleUpdateConfigBatch}
                     eventImage={formData.image}
-                    onUpdateEventImage={async (url) => {
+                    onUpdateEventImage={async (url, extraConfigUpdates) => {
+                      clearPendingSliderTimer();
                       const baseEvent = latestFormDataRef.current;
                       const baseConfig = latestConfigRef.current;
                       const updatedEvent: WeddingEvent = sanitizeWeddingEvent({
@@ -2083,6 +2196,7 @@ export default function EventEditorModal({
                         cover_image: url,
                         config: {
                           ...baseConfig,
+                          ...(extraConfigUpdates || {}),
                           image: url,
                         },
                         eventType: currentTemplateType,
@@ -2090,8 +2204,13 @@ export default function EventEditorModal({
                       });
                       latestFormDataRef.current = updatedEvent;
                       latestConfigRef.current = updatedEvent.config;
+                      onDraftChange?.(updatedEvent);
                       setFormData(updatedEvent);
-                      await onSave(updatedEvent, false);
+                      try {
+                        await onSave(updatedEvent, false);
+                      } finally {
+                        resolvePendingSliderWaiters();
+                      }
                     }}
                     theme={theme}
                     onSave={handleSaveAll}
@@ -2127,6 +2246,7 @@ export default function EventEditorModal({
                         });
                         latestFormDataRef.current = updatedEvent;
                         latestConfigRef.current = updatedEvent.config;
+                        onDraftChange?.(updatedEvent);
                         setFormData(updatedEvent);
                         await onSave(updatedEvent, false);
                       }}
@@ -4005,7 +4125,7 @@ export default function EventEditorModal({
                 <button
                   type="button"
                   disabled={isSaving}
-                  onClick={onClose}
+                  onClick={handleCloseModal}
                   className={`px-4 py-2 rounded-xl text-xs font-khmer transition-colors disabled:opacity-50 ${
                     theme === 'light'
                       ? 'text-neutral-700 hover:text-neutral-900 bg-amber-200/60 hover:bg-amber-200'
