@@ -643,7 +643,7 @@ export default function DesignSettingsSection({
 }: DesignSettingsSectionProps) {
   const frontColor = config.primaryColor || '#f5b80f';
   const bottomColor = config.textColor || '#f5b80f';
-  const envelopeColor = config.envelope_theme_color || '#6c2925';
+  const envelopeColor = config.envelope_theme_color || (currentCategory === 'engagement' ? '#2b1a10' : '#6c2925');
   const currentFrame = config.envelope_frame || '';
   const rawMiddleBackground = config.details_background || config.main_background || '';
   const isDefaultTemplateBg =
@@ -927,10 +927,12 @@ export default function DesignSettingsSection({
               />
               <div>
                 <label className={`block text-xs font-bold ${theme === 'light' ? 'text-amber-950' : 'text-amber-200'} font-khmer`}>
-                  ពណ៌រចនាបទសំបុត្រ & ត្រា Cameo Monogram (Envelope & Monogram Accent Color)
+                  ពណ៏ឈ្មោះកូនកំលោះ កូនក្រមុំ / Groom and Bride name colors
                 </label>
                 <p className={`text-[10px] ${theme === 'light' ? 'text-neutral-600' : 'text-neutral-400'} font-khmer`}>
-                  កែពណ៌ចំណងជើងសំបុត្រ (សិរីមង្គល អាពាហ៍ពិពាហ៍), ក្បាច់ត្រា Cameo Monogram, ពាក្យសូមគោរពអញ្ជើញ និងប៊ូតុងបើកសំបុត្រ
+                  {currentCategory === 'engagement'
+                    ? 'សម្រាប់កែពណ៌ឈ្មោះកូនកំលោះ និងកូនក្រមុំនៅលើ Cover នៃគំរូភ្ជាប់ពាក្យតែប៉ុណ្ណោះ (Engagement Cover Only)'
+                    : 'កែពណ៌ចំណងជើងសំបុត្រ (សិរីមង្គល អាពាហ៍ពិពាហ៍), ក្បាច់ត្រា Cameo Monogram, ពាក្យសូមគោរពអញ្ជើញ និងប៊ូតុងបើកសំបុត្រ'}
                 </p>
               </div>
             </div>
@@ -961,7 +963,7 @@ export default function DesignSettingsSection({
                   ? 'bg-white border-amber-300 text-neutral-900 focus:border-amber-500 shadow-sm'
                   : 'bg-black/60 border-amber-500/30 text-amber-100 focus:border-amber-400'
               }`}
-              placeholder="#6c2925"
+              placeholder={currentCategory === 'engagement' ? '#2b1a10' : '#6c2925'}
             />
           </div>
 

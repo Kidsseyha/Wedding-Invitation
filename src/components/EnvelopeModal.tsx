@@ -1660,7 +1660,12 @@ export default function EnvelopeModal({
                           ? '#7d5318'
                           : '#ebd088'
                         : primaryColor;
-                      const engageInkColor = theme === 'light' ? '#2b1a10' : '#fbf3e3';
+                      const engageInkColor =
+                        envelopeThemeColor && envelopeThemeColor.trim()
+                          ? envelopeThemeColor.trim()
+                          : theme === 'light'
+                          ? '#2b1a10'
+                          : '#fbf3e3';
                       const engageEnNameColor =
                         !coverEnNameColor || coverEnNameColor.toLowerCase() === '#fde047'
                           ? theme === 'light'

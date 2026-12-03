@@ -427,7 +427,16 @@ export default function CoverInfoEditor({
 
               {/* Host / Couple Name on Cover */}
               <div className="relative z-10 space-y-0.5">
-                <h5 className="font-moul font-black text-amber-300 text-sm sm:text-base drop-shadow-md">
+                <h5
+                  style={
+                    isEngagement && formData.config.envelope_theme_color
+                      ? { color: formData.config.envelope_theme_color }
+                      : undefined
+                  }
+                  className={`font-moul font-black text-sm sm:text-base drop-shadow-md ${
+                    isEngagement && formData.config.envelope_theme_color ? '' : 'text-amber-300'
+                  }`}
+                >
                   {formData.singlePerson
                     ? formData.groom
                     : `${formData.groom} & ${formData.bride}`}
