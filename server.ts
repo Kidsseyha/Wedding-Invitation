@@ -25,6 +25,7 @@ import {
 import {
   GUEST_PUBLIC_SCOPE,
   extractScopeFromEventId,
+  getScopedEventId,
   getScopedGuestId,
   guestMatchesEventScope,
   isGlobalSharedPresetId,
@@ -1336,11 +1337,12 @@ app.delete('/api/guests', (req, res) => {
 });
 
 // Get Event by ID, Type, or ownerId (strictly isolated across per-user DBs)
-app.get('/api/event', (req, res) => {
+app.get('/api/event', async (req, res) => {
   const eventId = (req.query.id as string | undefined)?.trim();
   const eventType = (req.query.type as string | undefined)?.trim();
   const ownerId = (req.query.ownerId as string | undefined)?.trim();
   const ownerEmail = (req.query.ownerEmail as string | undefined)?.trim();
+  const forceRefresh = Boolean(req.query._t);
   const dbId = resolveRecordDatabaseId({ ownerId, ownerEmail, eventId });
   const globalEvents = getSavedEvents();
 
@@ -1362,6 +1364,44 @@ app.get('/api/event', (req, res) => {
         }
       }
       found = findUserDbEvent(legacyOwned, { eventId, eventType, dbId });
+    }
+
+    if ((!found || forceRefresh) && rawFirebaseConfig.projectId && (eventId || eventType)) {
+      try {
+        const preset =
+          (eventId ? findTemplatePreset(stripScopedEventId(eventId)) : undefined) ||
+          (eventType ? findTemplatePreset(eventType) : undefined);
+        const targetScopedId = eventId
+          ? getScopedEventId(eventId, dbId)
+          : preset?.sampleEvent?.id
+          ? getScopedEventId(preset.sampleEvent.id, dbId)
+          : '';
+        if (targetScopedId) {
+          const remoteFsDoc = await fetchEventFromFirestoreRest({
+            projectId: rawFirebaseConfig.projectId,
+            databaseId: (rawFirebaseConfig as any).firestoreDatabaseId || '(default)',
+            apiKey: rawFirebaseConfig.apiKey,
+            eventId: targetScopedId,
+            ownerId: dbId,
+            ownerEmail,
+            timeoutMs: 1100,
+          });
+          if (remoteFsDoc && (!remoteFsDoc.ownerId || remoteFsDoc.ownerId === dbId)) {
+            const foundTs = found?.updatedAt ? new Date(found.updatedAt).getTime() : 0;
+            const remoteTs = remoteFsDoc.updatedAt ? new Date(remoteFsDoc.updatedAt).getTime() : 0;
+            if (!found || remoteTs >= foundTs) {
+              found = remoteFsDoc;
+              userDbEvents[targetScopedId] = remoteFsDoc;
+              if (remoteFsDoc.eventType) {
+                userDbEvents[`user_${dbId}_type_${remoteFsDoc.eventType}`] = remoteFsDoc;
+              }
+              writeUserDbJson(dbId, 'events.json', userDbEvents);
+            }
+          }
+        }
+      } catch {
+        // ignore Firestore REST fallback error
+      }
     }
 
     if (found) {

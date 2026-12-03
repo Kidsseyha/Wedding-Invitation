@@ -46,6 +46,7 @@ import {
 } from '../utils/saveHelpers';
 import {
   rehydrateEventPortraitFields,
+  fetchEventFromFirestoreRest,
   saveEventToFirestoreRest,
   isFirestoreWriteQuotaExhausted,
 } from '../utils/shareMeta';
@@ -1010,14 +1011,58 @@ export async function fetchEventFromFirebase(
       })().then(considerFastResult)
     : Promise.resolve(null);
 
-  const apiDoc = await serverApiPromise;
+  const firestoreRestPromise: Promise<WeddingEvent | null> = firebaseConfig.projectId
+    ? (async () => {
+        try {
+          const strippedTarget = stripScopedEventId(targetId);
+          const preset =
+            findTemplatePreset(strippedTarget) ||
+            (options?.templateType ? findTemplatePreset(options.templateType) : undefined);
+          const candidateIds = Array.from(
+            new Set([
+              targetId,
+              ...(preset && targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE
+                ? [preset.sampleEvent?.id, preset.id]
+                    .filter((cid): cid is string => Boolean(cid) && cid !== strippedTarget)
+                    .map((cid) => getScopedEventId(cid, targetDbId))
+                : []),
+            ])
+          );
+          const docs = await Promise.all(
+            candidateIds.map((cid) =>
+              fetchEventFromFirestoreRest({
+                projectId: firebaseConfig.projectId,
+                databaseId: firebaseConfig.firestoreDatabaseId,
+                apiKey: firebaseConfig.apiKey,
+                eventId: cid,
+                ownerId: targetDbId,
+                ownerEmail: options?.ownerEmail,
+                timeoutMs: Math.min(branchTimeoutMs, 1400),
+              }).then((d) => {
+                const candidate = d as unknown as WeddingEvent | null;
+                return candidate && isBelongingToTargetOwner(candidate) ? candidate : null;
+              })
+            )
+          );
+          const picked = pickNewestDatabaseEvent<WeddingEvent>(docs);
+          if (picked) {
+            firestoreResponded = true;
+          }
+          return picked;
+        } catch {
+          return null;
+        }
+      })().then(considerFastResult)
+    : Promise.resolve(null);
+
+  const [apiDoc, restFsDoc] = await Promise.all([serverApiPromise, firestoreRestPromise]);
   let scopedDoc: WeddingEvent | null = null;
   let topDoc: WeddingEvent | null = null;
 
-  if (apiDoc) {
+  if (apiDoc || restFsDoc) {
     const fsRace = await raceWithTimeout(
       Promise.all([scopedFsPromise, topFsPromise]),
-      220,
+      180,
       [null, null] as [WeddingEvent | null, WeddingEvent | null]
     );
     [scopedDoc, topDoc] = fsRace.value;
@@ -1030,11 +1075,27 @@ export async function fetchEventFromFirebase(
     serverOk: serverResponded,
   });
 
-  return pickNewestDatabaseEvent<WeddingEvent>([
+  const winningDoc = pickNewestDatabaseEvent<WeddingEvent>([
     scopedDoc,
     isBelongingToTargetOwner(topDoc) ? topDoc : null,
+    isBelongingToTargetOwner(restFsDoc) ? restFsDoc : null,
     isBelongingToTargetOwner(apiDoc) ? apiDoc : null,
   ]);
+
+  // If Firestore returned a newer record than the local Express server DB, sync it back in background
+  if (
+    winningDoc &&
+    includeServerApi &&
+    (!apiDoc || getEventTimestampMs(winningDoc) > getEventTimestampMs(apiDoc))
+  ) {
+    fetch('/api/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(winningDoc),
+    }).catch(() => {});
+  }
+
+  return winningDoc;
 }
 
 export interface DatabaseCheckResult {

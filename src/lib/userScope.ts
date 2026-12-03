@@ -60,10 +60,21 @@ export function resolveUserScope(
     }
   }
 
+  const DEFAULT_OWNER_EMAIL = 'seyhayoeurn2017@gmail.com';
+  const normalizedExplicit =
+    explicitIdentifier?.trim() === 'local_admin_default'
+      ? DEFAULT_OWNER_EMAIL
+      : (explicitIdentifier || '').trim();
+  const normalizedStored =
+    storedIdentifier === 'local_admin_default'
+      ? DEFAULT_OWNER_EMAIL
+      : storedIdentifier;
+
   const email = (
     authUser?.email ||
-    (explicitIdentifier && explicitIdentifier.includes('@') ? explicitIdentifier : '') ||
-    (storedIdentifier.includes('@') ? storedIdentifier : '')
+    (normalizedExplicit && normalizedExplicit.includes('@') ? normalizedExplicit : '') ||
+    (normalizedStored.includes('@') ? normalizedStored : '') ||
+    (hasAdminOverride && !normalizedExplicit && !normalizedStored ? DEFAULT_OWNER_EMAIL : '')
   )
     .trim()
     .toLowerCase();
@@ -71,9 +82,9 @@ export function resolveUserScope(
   const rawIdentifier = (
     email ||
     authUser?.uid ||
-    explicitIdentifier ||
-    storedIdentifier ||
-    (hasAdminOverride ? 'local_admin_default' : '')
+    normalizedExplicit ||
+    normalizedStored ||
+    (hasAdminOverride ? DEFAULT_OWNER_EMAIL : '')
   ).trim();
 
   if (!rawIdentifier) {

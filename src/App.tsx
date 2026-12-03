@@ -1249,7 +1249,7 @@ export default function App() {
       localStorage.setItem('wedding_admin_override', 'true');
       const nextIdentifier = (identifier === OWNER_EMAIL || isTargetOwner)
         ? OWNER_EMAIL
-        : (loginEmailOrUsername.trim() || 'local_admin_default');
+        : (loginEmailOrUsername.trim() || OWNER_EMAIL);
       localStorage.setItem('wedding_logged_in_identifier', nextIdentifier);
       setLoggedInIdentifier(nextIdentifier);
       setShowAdminLoginModal(false);
@@ -1304,7 +1304,7 @@ export default function App() {
       hasSavedLocallyRef.current = false;
       setLocalAdminOverride(true);
       localStorage.setItem('wedding_admin_override', 'true');
-      const nextIdentifier = loginEmailOrUsername.trim() || (userMatch as any)?.email || 'local_admin_default';
+      const nextIdentifier = loginEmailOrUsername.trim() || (userMatch as any)?.email || OWNER_EMAIL;
       localStorage.setItem('wedding_logged_in_identifier', nextIdentifier);
       setLoggedInIdentifier(nextIdentifier);
       setShowAdminLoginModal(false);
@@ -1491,8 +1491,6 @@ export default function App() {
     setShowAddGuestModal(false);
     setShowEditorModal(false);
     setShowEventTypeModal(false);
-    setHasOpenedEnvelope(false);
-    setShowEnvelopeModal(true);
 
     try {
       const scopeId = activeUserScope.scopeId;
@@ -1553,6 +1551,7 @@ export default function App() {
       } else {
         const activeTemplateId = localStorage.getItem(getUserStorageKey('wedding_last_active_template_id', scopeId));
         fetchId = urlIdParam || event.id || urlTypeParam || activeTemplateId || DEFAULT_PRESET_EVENT_ID;
+        targetOwnerFilter = extractScopeFromEventId(fetchId) || extractScopeFromEventId(event.id) || event.ownerId || '';
       }
 
       const strippedTargetId = stripScopedEventId(fetchId);
@@ -1706,6 +1705,25 @@ export default function App() {
             }
           }
         } catch {}
+      }
+
+      // Background sync all other saved templates into per-template localStorage caches without changing active template
+      if (activeUserScope.isAuthenticated && !isFromShareLink && scopeId && scopeId !== GUEST_PUBLIC_SCOPE) {
+        void fetchUserTemplatesFromFirebase(scopeId, { forceServer: true, timeoutMs: 2500 })
+          .then((templates) => {
+            for (const tpl of templates) {
+              if (!tpl?.id || !isOwnedByRefreshScope(tpl)) continue;
+              try {
+                const sanitizedTpl = sanitizeWeddingEvent(tpl);
+                const baseTplId = sanitizedTpl.templateId || stripScopedEventId(sanitizedTpl.id);
+                localStorage.setItem(getUserStorageKey(`wedding_template_saved_${sanitizedTpl.id}`, scopeId), JSON.stringify(sanitizedTpl));
+                if (baseTplId) {
+                  localStorage.setItem(getUserStorageKey(`wedding_template_saved_${baseTplId}`, scopeId), JSON.stringify(sanitizedTpl));
+                }
+              } catch {}
+            }
+          })
+          .catch(() => {});
       }
 
       // Trigger fresh wishes, guests, and user database sync with resolved eventId & ownerId
@@ -2011,11 +2029,30 @@ export default function App() {
         fetchId = activeTemplateId || DEFAULT_PRESET_EVENT_ID;
       }
 
-      const explicitUrlCat = normalizeCategoryString(urlTypeParam);
+      const strippedBootTargetId = stripScopedEventId(fetchId);
+      const targetBootCat = normalizeCategoryString(urlTypeParam || strippedBootTargetId);
+      const isTargetBootModernWedding =
+        strippedBootTargetId.includes('modern') ||
+        strippedBootTargetId === 'modern-wedding-mw001';
+
       const isMatchingUrlCategory = (candidate: any) => {
-        if (!explicitUrlCat) return true;
-        const candidateCat = normalizeCategoryString(candidate?.eventType || stripScopedEventId(candidate?.id));
-        return !candidateCat || candidateCat === explicitUrlCat;
+        if (!candidate) return false;
+        const candBaseId = stripScopedEventId(candidate.id);
+        const candTemplateId = stripScopedEventId(candidate.templateId);
+        if (candBaseId === strippedBootTargetId || candTemplateId === strippedBootTargetId) {
+          return true;
+        }
+        const candidateCat = normalizeCategoryString(candidate?.eventType || candBaseId);
+        if (!targetBootCat) return true;
+        if (candidateCat !== targetBootCat) return false;
+        if (targetBootCat === 'wedding') {
+          const isCandModern =
+            candBaseId.includes('modern') ||
+            candTemplateId.includes('modern') ||
+            (candidate?.config as any)?.theme === 'modern';
+          return isCandModern === isTargetBootModernWedding;
+        }
+        return true;
       };
       const isOwnedByCurrentScope = (candidate: any) => {
         if (effectiveShareMode || !activeUserScope.isAuthenticated) return true;
@@ -2052,61 +2089,42 @@ export default function App() {
 
     const fetchServerData = async () => {
       try {
-        const ownerEmailQuery =
-          activeUserScope.isAuthenticated && !effectiveShareMode && activeUserScope.ownerEmail
-            ? `&ownerEmail=${encodeURIComponent(activeUserScope.ownerEmail)}`
-            : '';
-
         if ((window as any).__FAST_RELOAD_FORCE_SERVER__) {
           (window as any).__FAST_RELOAD_FORCE_SERVER__ = false;
         }
 
-        const shouldFetchNewestAcrossTemplates = !effectiveShareMode && !urlIdParam && !urlTypeParam;
+        const primaryFbEvent = await fetchEventFromFirebase(fetchId, targetOwnerFilter || undefined, {
+          includeServerApi: true,
+          forceServer: true,
+          timeoutMs: 3500,
+          templateType: urlTypeParam || targetBootCat || undefined,
+          ownerEmail: !effectiveShareMode ? activeUserScope.ownerEmail || undefined : undefined,
+        });
 
-        const [primaryFbEvent, ownerDefaultApiEvent, userTemplates, publicDefaultApiEvent] = await Promise.all([
-          fetchEventFromFirebase(fetchId, targetOwnerFilter || undefined, {
-            includeServerApi: true,
-            forceServer: true,
-            timeoutMs: 3500,
-            templateType: urlTypeParam || undefined,
-            ownerEmail: !effectiveShareMode ? activeUserScope.ownerEmail || undefined : undefined,
-          }),
-          shouldFetchNewestAcrossTemplates && activeUserScope.isAuthenticated
-            ? fetch(`/api/event?ownerId=${encodeURIComponent(scopeId)}${ownerEmailQuery}&_t=${Date.now()}`, {
-                cache: 'no-store',
-              })
-                .then(async (r) => {
-                  if (!r.ok) return null;
-                  const j = await r.json();
-                  return j?.success && j.event && j.source !== 'preset' ? (j.event as WeddingEvent) : null;
-                })
-                .catch(() => null)
-            : Promise.resolve(null),
-          shouldFetchNewestAcrossTemplates && activeUserScope.isAuthenticated
-            ? fetchUserTemplatesFromFirebase(scopeId, { forceServer: true, timeoutMs: 3500 })
-            : Promise.resolve([] as WeddingEvent[]),
-          shouldFetchNewestAcrossTemplates && !activeUserScope.isAuthenticated
-            ? fetch(`/api/event?_t=${Date.now()}`, { cache: 'no-store' })
-                .then(async (r) => {
-                  if (!r.ok) return null;
-                  const j = await r.json();
-                  if (j?.success && j.event && j.source !== 'preset' && (!j.event.ownerId || j.event.ownerId === GUEST_PUBLIC_SCOPE)) {
-                    return j.event as WeddingEvent;
+        let fbEvent: WeddingEvent | null =
+          primaryFbEvent && isMatchingUrlCategory(primaryFbEvent) && isOwnedByCurrentScope(primaryFbEvent)
+            ? primaryFbEvent
+            : null;
+
+        // Background-sync all user templates into per-template localStorage cache without changing active template
+        if (!effectiveShareMode && activeUserScope.isAuthenticated) {
+          fetchUserTemplatesFromFirebase(scopeId, { forceServer: true, timeoutMs: 3500 })
+            .then((templates) => {
+              if (!Array.isArray(templates)) return;
+              templates.forEach((tpl) => {
+                if (!tpl || !tpl.id) return;
+                try {
+                  const cleanTpl = sanitizeWeddingEvent(tpl);
+                  const baseTplId = cleanTpl.templateId || stripScopedEventId(cleanTpl.id);
+                  localStorage.setItem(getUserStorageKey(`wedding_template_saved_${cleanTpl.id}`, scopeId), JSON.stringify(cleanTpl));
+                  if (baseTplId) {
+                    localStorage.setItem(getUserStorageKey(`wedding_template_saved_${baseTplId}`, scopeId), JSON.stringify(cleanTpl));
                   }
-                  return null;
-                })
-                .catch(() => null)
-            : Promise.resolve(null),
-        ]);
-
-        const bootCandidates = [
-          primaryFbEvent,
-          ownerDefaultApiEvent,
-          ...userTemplates,
-          publicDefaultApiEvent,
-        ].filter((cand): cand is WeddingEvent => Boolean(cand) && isMatchingUrlCategory(cand) && isOwnedByCurrentScope(cand));
-
-        let fbEvent: WeddingEvent | null = pickNewestDatabaseEvent<WeddingEvent>(bootCandidates);
+                } catch {}
+              });
+            })
+            .catch(() => {});
+        }
 
         // Legacy Google UID migration fallback if user has no scoped doc yet
         if (!fbEvent && activeUserScope.isAuthenticated && !effectiveShareMode && authUser?.uid) {
@@ -3038,13 +3056,20 @@ export default function App() {
           onClick={() => {
             if (typeof window !== 'undefined') {
               try {
+                const scopeId = activeUserScope.scopeId;
+                if (!isFromShareLink && event?.id) {
+                  localStorage.setItem(getUserStorageKey('wedding_last_active_template_id', scopeId), event.id);
+                }
                 if (window.location.hash === '#template') {
                   window.history.replaceState({}, '', window.location.pathname + window.location.search);
                 }
-                window.scrollTo({ top: 0, behavior: 'smooth' });
               } catch {}
             }
-            void handleRefreshFromDatabase();
+            void handleRefreshFromDatabase().finally(() => {
+              if (typeof window !== 'undefined') {
+                window.location.reload();
+              }
+            });
           }}
           whileHover={{ scale: 1.05, y: -2 }}
           whileTap={{ scale: 0.94 }}

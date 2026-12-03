@@ -147,14 +147,12 @@ export async function testFirestoreConnection(timeoutMs = 2500): Promise<Firesto
       };
     }
 
-    // Only disable Firestore network when the database is missing or quota is exhausted;
-    // transient cold-start timeouts must never lock out subsequent writes.
+    // Only disable Firestore network when the database is missing;
+    // write quota errors or transient cold-start timeouts must never lock out Firestore reads.
     if (
       code === 'not-found' ||
       code.includes('not-found') ||
-      message.includes('does not exist') ||
-      code === 'resource-exhausted' ||
-      code.includes('resource-exhausted')
+      message.includes('does not exist')
     ) {
       markFirestoreUnavailable(45_000);
     }
@@ -213,10 +211,8 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
       localStorage.setItem('firestore_quota_exceeded', 'true');
     } catch (e) {}
 
-    if (!isNetworkDisabled) {
-      isNetworkDisabled = true;
-      disableNetwork(db).catch(() => {});
-      console.warn('Firestore write quota exceeded. Disabled Firestore network to stop backoff retry loops.');
+    if (operationType === OperationType.GET || operationType === OperationType.LIST) {
+      markFirestoreUnavailable(45_000);
     }
     return { error: message, operationType, path, authInfo: {} };
   }
