@@ -94,11 +94,12 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       });
     }
 
-    if (!targetEvent && (eventId || tplHint)) {
+    if (!targetEvent && (eventId || tplHint || rawType)) {
       const strippedId = eventId ? stripScopedEventId(eventId) : '';
       const idPreset =
         (strippedId ? findTemplatePreset(strippedId) : undefined) ||
-        (tplHint ? findTemplatePreset(stripScopedEventId(tplHint)) : undefined);
+        (tplHint ? findTemplatePreset(stripScopedEventId(tplHint)) : undefined) ||
+        (rawType ? findTemplatePreset(rawType) : undefined);
       const effectiveOwner = ownerId || (eventId.includes('__') ? eventId.split('__')[0] : '');
       if (idPreset && effectiveOwner) {
         const candidateIds = Array.from(

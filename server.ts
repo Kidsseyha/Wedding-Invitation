@@ -577,7 +577,17 @@ async function resolveTargetEvent(options: {
           const preset =
             (eventId ? findTemplatePreset(stripScopedEventId(eventId)) : undefined) ||
             findTemplatePreset(eventType);
-          if (preset) targetEvent = preset.sampleEvent;
+          if (preset?.sampleEvent?.id && rawFirebaseConfig.projectId) {
+            const scopedCatId = `${dbId}__${preset.sampleEvent.id}`;
+            targetEvent = await fetchEventFromFirestoreRest({
+              projectId: rawFirebaseConfig.projectId,
+              databaseId: (rawFirebaseConfig as any).firestoreDatabaseId || '(default)',
+              eventId: scopedCatId,
+              ownerId: dbId,
+              ownerEmail,
+            });
+          }
+          if (!targetEvent && preset) targetEvent = preset.sampleEvent;
         }
       }
     }

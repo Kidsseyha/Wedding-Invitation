@@ -107,7 +107,8 @@
       (function() {
         try {
           var params = new URLSearchParams(window.location.search || '');
-          var id = params.get('id') || '';
+          var id = (params.get('id') || '').trim();
+          var ownerParam = (params.get('ownerId') || '').trim();
           var rawType = (params.get('type') || params.get('category') || '').toLowerCase().trim();
           var rawGuest = (params.get('name') || params.get('i') || params.get('guest') || params.get('to') || '').replace(/\+/g, ' ');
           for (var dp = 0; dp < 3; dp++) {
@@ -131,6 +132,13 @@
               location: 'សាលមហោស្រពវិមានសិរីមង្គល់ (ចំការដូង)',
               image: '/assets/images/white_arch_columns_wedding_cover_1790394461049.jpg'
             },
+            modernWedding: {
+              title: 'អាពាហ៍ពិពាហ៍បែបសម័យ ជា ដារ៉ា & សុខ បុប្ផា',
+              phrase: 'ក្នុងពិធីមង្គលការបែបសម័យរវាង ជា ដារ៉ា & សុខ បុប្ផា',
+              date: 'ថ្ងៃសុក្រ ទី២០ ខែវិច្ឆិកា ឆ្នាំ២០២៦',
+              location: 'សណ្ឋាគារ សូហ្វីតែល ភ្នំពេញ ភូគីត្រា (Sofitel Phnom Penh Phokeethra)',
+              image: 'https://images.unsplash.com/photo-1519741497674-611481863552?q=80&w=1200&auto=format&fit=crop'
+            },
             engagement: {
               title: 'ពិធីភ្ជាប់ពាក្យ ចាន់ សុខា & ហេង ចិន្តា',
               phrase: 'ក្នុងពិធីភ្ជាប់ពាក្យ ចាន់ សុខា & ហេង ចិន្តា',
@@ -146,8 +154,8 @@
               image: '/assets/images/khmer_housewarming_villa_emblem_1794537020715.jpg'
             },
             birthday: {
-              title: 'ពិធីខួបកំណើត កញ្ញា សុខ លីណា',
-              phrase: 'ក្នុងពិធីខួបកំណើត កញ្ញា សុខ លីណា',
+              title: 'ពិធីខួបកំណើត លោក កែវ ពិសិដ្ឋ',
+              phrase: 'ក្នុងពិធីខួបកំណើត លោក កែវ ពិសិដ្ឋ',
               date: 'ថ្ងៃសៅរ៍ ទី១២ ខែធ្នូ ឆ្នាំ២០២៦',
               location: 'ភោជនីយដ្ឋាន សួនមនោរម្យ (កោះពេជ្រ)',
               image: 'https://images.unsplash.com/photo-1513151233558-d860c5398176?q=80&w=1200&auto=format&fit=crop'
@@ -157,9 +165,23 @@
               phrase: 'ក្នុងពិធីខួបអាពាហ៍ពិពាហ៍ ហេង ពិសិដ្ឋ & ផែ រក្សា',
               date: 'ថ្ងៃសៅរ៍ ទី២៦ ខែធ្នូ ឆ្នាំ២០២៦',
               location: 'សណ្ឋាគារ រ៉ូសវូដ ភ្នំពេញ (Rosewood Phnom Penh)',
-              image: 'https://images.unsplash.com/photo-1510076857177-7470076d4098?q=80&w=1200&auto=format&fit=crop'
+              image: '/assets/images/khmer_anniversary_story_emblem_1794794574209.jpg'
             }
           };
+
+          function stripScopePrefix(val) {
+            if (!val) return '';
+            var str = String(val).trim();
+            var idx = str.indexOf('__');
+            return idx > 0 ? str.slice(idx + 2) : str;
+          }
+
+          function extractScopePrefix(val) {
+            if (!val) return '';
+            var str = String(val).trim();
+            var idx = str.indexOf('__');
+            return idx > 0 ? str.slice(0, idx) : '';
+          }
 
           function detectCategory(str) {
             if (!str) return null;
@@ -172,6 +194,22 @@
             return null;
           }
 
+          function isModernWeddingHint(str, evt) {
+            var s = String(str || '').toLowerCase();
+            if (s.indexOf('modern') !== -1 || s.indexOf('mw001') !== -1 || s.indexOf('សម័យ') !== -1) return true;
+            if (!evt || typeof evt !== 'object') return false;
+            var eid = String(evt.id || '').toLowerCase();
+            var etpl = String(evt.templateId || '').toLowerCase();
+            var ename = String(evt.name || '').toLowerCase();
+            return (
+              eid.indexOf('modern') !== -1 ||
+              eid.indexOf('mw001') !== -1 ||
+              etpl.indexOf('modern') !== -1 ||
+              ename.indexOf('modern') !== -1 ||
+              ename.indexOf('សម័យ') !== -1
+            );
+          }
+
           function isWeddingCoverUrl(url) {
             if (!url) return false;
             return (
@@ -181,25 +219,84 @@
             );
           }
 
-          var detectedUrlCat = detectCategory(rawType) || detectCategory(id);
-          var lastStoredCat = '';
-          try { lastStoredCat = localStorage.getItem('wedding_last_template_type') || ''; } catch (e0) {}
+          function isValidImageCandidate(val) {
+            if (!val || typeof val !== 'string') return false;
+            var t = val.trim().toLowerCase();
+            return t !== '' && t !== 'none' && t !== 'null' && t !== 'undefined' && t !== 'false';
+          }
+
+          // Discover active user scopes in localStorage (e.g. u_seyhayoeurn2017_euelkq)
+          var scopes = [];
+          function addScope(sc) {
+            if (sc && scopes.indexOf(sc) === -1) scopes.push(sc);
+          }
+          addScope(ownerParam);
+          addScope(extractScopePrefix(id));
+          addScope('u_seyhayoeurn2017_euelkq');
+          try {
+            for (var si = 0; si < localStorage.length; si++) {
+              var sKey = localStorage.key(si);
+              if (!sKey) continue;
+              var scIdx = sKey.lastIndexOf('__u_');
+              if (scIdx !== -1) {
+                addScope(sKey.slice(scIdx + 2));
+              }
+            }
+          } catch (eSc) {}
+
+          function getScopedStorageItem(baseKey) {
+            try {
+              for (var i = 0; i < scopes.length; i++) {
+                var val = localStorage.getItem(baseKey + '__' + scopes[i]);
+                if (val) return val;
+              }
+              return localStorage.getItem(baseKey);
+            } catch (eLs) {
+              return null;
+            }
+          }
+
+          var lastActiveTemplateId = getScopedStorageItem('wedding_last_active_template_id') || '';
+          var lastStoredCat = getScopedStorageItem('wedding_last_template_type') || '';
+          var targetId = id || lastActiveTemplateId || '';
+          var strippedTargetId = stripScopePrefix(targetId);
+          var detectedUrlCat = detectCategory(rawType) || detectCategory(targetId);
 
           var storedEvent = null;
           try {
-            var keys = [];
-            if (id) keys.push('wedding_template_saved_' + id);
-            if (rawType) keys.push('wedding_template_type_' + rawType);
-            if (detectedUrlCat) keys.push('wedding_template_type_' + detectedUrlCat);
-            if (!id && !rawType) {
-              keys.push('wedding_custom_event_data');
-              if (lastStoredCat) keys.push('wedding_template_type_' + lastStoredCat);
+            var baseKeys = [];
+            if (id) {
+              baseKeys.push('wedding_template_saved_' + id);
+              var strippedId = stripScopePrefix(id);
+              if (strippedId && strippedId !== id) {
+                baseKeys.push('wedding_template_saved_' + strippedId);
+              }
+              for (var sci = 0; sci < scopes.length; sci++) {
+                if (strippedId) {
+                  baseKeys.push('wedding_template_saved_' + scopes[sci] + '__' + strippedId);
+                }
+              }
             }
-            for (var k = 0; k < keys.length; k++) {
-              var raw = localStorage.getItem(keys[k]);
+            if (!id && lastActiveTemplateId) {
+              baseKeys.push('wedding_template_saved_' + lastActiveTemplateId);
+              if (strippedTargetId && strippedTargetId !== lastActiveTemplateId) {
+                baseKeys.push('wedding_template_saved_' + strippedTargetId);
+              }
+            }
+            if (rawType) baseKeys.push('wedding_template_type_' + rawType);
+            if (detectedUrlCat) baseKeys.push('wedding_template_type_' + detectedUrlCat);
+            if (!id && !rawType) {
+              baseKeys.push('wedding_custom_event_data');
+              if (lastStoredCat) baseKeys.push('wedding_template_type_' + lastStoredCat);
+            }
+            for (var k = 0; k < baseKeys.length; k++) {
+              var raw = getScopedStorageItem(baseKeys[k]);
               if (raw) {
-                storedEvent = JSON.parse(raw);
-                break;
+                var parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                  storedEvent = parsed;
+                  break;
+                }
               }
             }
           } catch (err) {}
@@ -207,16 +304,19 @@
           var cat =
             detectCategory(rawType) ||
             detectCategory(storedEvent && storedEvent.eventType) ||
-            detectCategory(id) ||
+            detectCategory(targetId) ||
             detectCategory(storedEvent && storedEvent.name) ||
             detectCategory(lastStoredCat) ||
             'wedding';
 
-          var preset = CATEGORY_PRESETS[cat] || CATEGORY_PRESETS.wedding;
+          var isModern = cat === 'wedding' && (isModernWeddingHint(targetId, storedEvent) || isModernWeddingHint(rawType, storedEvent));
+          var presetKey = isModern ? 'modernWedding' : cat;
+          var preset = CATEGORY_PRESETS[presetKey] || CATEGORY_PRESETS[cat] || CATEGORY_PRESETS.wedding;
           var baseTitle = preset.title;
           var desc = 'សូមគោរពអញ្ជើញ ' + (guest || 'ភ្ញៀវកិត្តិយស') + ' ចូលរួមជាអធិបតី និងប្រសិទ្ធពរជ័យ ' + preset.phrase + ' នៅថ្ងៃទី ' + preset.date + ' ទីតាំង៖ ' + preset.location;
           var img = preset.image;
 
+          // Pull the picture from រូបភាពកម្រងព័ត៌មានអញ្ជើញ / Invitation profile picture for the chosen template
           if (storedEvent && (!rawType || detectCategory(storedEvent.eventType || storedEvent.id || storedEvent.name) === cat)) {
             if (cat === 'birthday' && storedEvent.groom) baseTitle = 'ពិធីខួបកំណើត ' + storedEvent.groom;
             else if (cat === 'housewarming' && storedEvent.groom) baseTitle = 'ពិធីឡើងគេហដ្ឋានថ្មី ' + storedEvent.groom;
@@ -225,16 +325,50 @@
             else if (storedEvent.groom && storedEvent.bride && !storedEvent.singlePerson) baseTitle = 'អាពាហ៍ពិពាហ៍ ' + storedEvent.groom + ' & ' + storedEvent.bride;
             else if (storedEvent.name) baseTitle = storedEvent.name;
 
-            var candidateImg = storedEvent.image || (storedEvent.config && storedEvent.config.image) || storedEvent.cover_image;
-            if (candidateImg && !(cat !== 'wedding' && isWeddingCoverUrl(candidateImg))) {
+            var profileCandidates = [
+              storedEvent.image,
+              storedEvent.config && storedEvent.config.image,
+              storedEvent.cover_image,
+              storedEvent.config && storedEvent.config.envelope_header_image
+            ];
+            var candidateImg = '';
+            for (var pi = 0; pi < profileCandidates.length; pi++) {
+              var cUrl = profileCandidates[pi];
+              if (!isValidImageCandidate(cUrl)) continue;
+              var trimmedUrl = String(cUrl).trim();
+              if ((cat !== 'wedding' || isModern) && isWeddingCoverUrl(trimmedUrl)) continue;
+              candidateImg = trimmedUrl;
+              break;
+            }
+
+            if (candidateImg) {
               if (candidateImg.indexOf('data:image/') === 0) {
-                var ogId = storedEvent.id || id || '';
+                var ogId = storedEvent.id || targetId || '';
+                var ogOwner = storedEvent.ownerId || ownerParam || extractScopePrefix(ogId) || scopes[0] || '';
                 if (ogId) {
-                  img = '/api/og-image?id=' + encodeURIComponent(ogId) + '&type=' + encodeURIComponent(cat);
+                  img =
+                    '/api/og-image?id=' +
+                    encodeURIComponent(ogId) +
+                    '&type=' +
+                    encodeURIComponent(cat) +
+                    (ogOwner ? '&ownerId=' + encodeURIComponent(ogOwner) : '') +
+                    (storedEvent.templateId ? '&tpl=' + encodeURIComponent(storedEvent.templateId) : '');
                 }
               } else if (candidateImg.indexOf('data:') !== 0) {
                 img = candidateImg;
               }
+            }
+          } else if (id || rawType) {
+            // Even before localStorage hydration, point to /api/og-image so the server/Firestore resolves the saved Invitation Profile Picture for the chosen template
+            var fallbackOwner = ownerParam || extractScopePrefix(id) || scopes[0] || '';
+            var fallbackId = id || (fallbackOwner && strippedTargetId ? fallbackOwner + '__' + strippedTargetId : '');
+            if (fallbackId || rawType) {
+              img =
+                '/api/og-image?' +
+                (fallbackId ? 'id=' + encodeURIComponent(fallbackId) + '&' : '') +
+                'type=' +
+                encodeURIComponent(cat) +
+                (fallbackOwner ? '&ownerId=' + encodeURIComponent(fallbackOwner) : '');
             }
           }
 
