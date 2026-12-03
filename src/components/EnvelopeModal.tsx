@@ -12,6 +12,7 @@ import {
   User,
   UserPlus,
   ChevronDown,
+  ChevronRight,
   Users,
   Bookmark,
   Music,
@@ -702,6 +703,8 @@ export default function EnvelopeModal({
             className={`min-h-[100dvh] w-full flex flex-col items-center ${
               isQuarterTurn
                 ? 'justify-center'
+                : isEngagement
+                ? 'justify-start xl:justify-center'
                 : isCompactLandscapePhone
                 ? 'justify-start'
                 : 'justify-start lg:justify-center'
@@ -727,7 +730,11 @@ export default function EnvelopeModal({
           >
             {/* Screen Rotation Stage Wrapper */}
             <div
-              className="w-full max-w-[400px] sm:max-w-[440px] md:max-w-[480px] lg:max-w-[500px] xl:max-w-[520px] flex items-center justify-center mx-auto my-auto transition-all duration-300"
+              className={`w-full ${
+                isEngagement
+                  ? 'max-w-[540px]'
+                  : 'max-w-[400px] sm:max-w-[440px] md:max-w-[480px] lg:max-w-[500px] xl:max-w-[520px]'
+              } flex items-center justify-center mx-auto my-auto transition-all duration-300`}
               style={rotationStageHeightPx ? { height: `${rotationStageHeightPx}px` } : undefined}
             >
               <motion.div
@@ -742,7 +749,9 @@ export default function EnvelopeModal({
                 }}
                 style={{ transformOrigin: 'center center' }}
                 className={`w-full ${
-                  isCompactLandscapePhone && !isQuarterTurn
+                  isEngagement
+                    ? 'max-w-[540px]'
+                    : isCompactLandscapePhone && !isQuarterTurn
                     ? 'max-w-[540px]'
                     : 'max-w-[400px] sm:max-w-[440px] md:max-w-[480px] lg:max-w-[500px] xl:max-w-[520px]'
                 } flex items-center justify-center will-change-transform`}
@@ -760,8 +769,20 @@ export default function EnvelopeModal({
                 duration: isOpening ? 0.75 : 0.8,
                 ease: [0.22, 1, 0.36, 1],
               }}
+              style={
+                isEngagement
+                  ? {
+                      width: '540px',
+                      maxWidth: '100%',
+                      aspectRatio: '4 / 5',
+                      minHeight: 'min(720px, 133.33vw)',
+                    }
+                  : undefined
+              }
               className={`relative w-full ${
-                isCompactLandscapePhone && !isQuarterTurn
+                isEngagement
+                  ? 'max-w-[540px]'
+                  : isCompactLandscapePhone && !isQuarterTurn
                   ? 'max-w-[540px]'
                   : 'max-w-[400px] sm:max-w-[440px] md:max-w-[480px] lg:max-w-[500px] xl:max-w-[520px]'
               } mx-auto my-auto rounded-[24px] sm:rounded-[32px] p-0.5 transition-shadow duration-500 ${
@@ -786,8 +807,18 @@ export default function EnvelopeModal({
             >
               {/* Modern Invitation Card Body */}
               <div
+                style={
+                  isEngagement
+                    ? {
+                        aspectRatio: '4 / 5',
+                        minHeight: 'min(716px, calc(133.33vw - 4px))',
+                      }
+                    : undefined
+                }
                 className={`relative rounded-[22px] sm:rounded-[30px] overflow-hidden ${
-                  isCompactLandscapePhone && !isQuarterTurn
+                  isEngagement
+                    ? 'w-full h-full'
+                    : isCompactLandscapePhone && !isQuarterTurn
                     ? 'min-h-[420px] sm:min-h-[480px]'
                     : 'min-h-[480px] sm:min-h-[560px] md:min-h-[600px] lg:min-h-[min(650px,calc(100dvh-3.5rem))]'
                 } flex flex-col justify-between items-center text-center border backdrop-blur-xl transition-all duration-300 ${
@@ -1767,23 +1798,56 @@ export default function EnvelopeModal({
                         </div>
                       )}
 
-                      <RoyalGoldRibbonBanner className="hover:scale-[1.02] transition-transform duration-300">
-                        <span className="block text-[11px] sm:text-xs md:text-sm font-khmer font-semibold text-[#854d0e] mb-1 tracking-wide">
-                          {ribbonLabel}
-                        </span>
-                        <div className="text-[14px] text-[#172554] tracking-wide flex items-center justify-center">
+                      <div
+                        className={`relative w-full max-w-[330px] sm:max-w-[400px] mx-auto px-5 sm:px-7 py-3 sm:py-3.5 rounded-2xl border backdrop-blur-md transition-transform duration-300 hover:scale-[1.015] ${
+                          theme === 'light'
+                            ? 'bg-gradient-to-b from-[#fffdf8]/95 via-[#fdf3e0]/95 to-[#f7e5c0]/95 border-amber-700/40 shadow-[0_12px_28px_rgba(120,68,14,0.14),inset_0_1px_0_rgba(255,255,255,0.9)]'
+                            : 'bg-gradient-to-b from-[#2b141d]/95 via-[#1c0c13]/95 to-[#14070c]/95 border-amber-300/50 shadow-[0_14px_34px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,240,185,0.22)]'
+                        }`}
+                      >
+                        {/* Inner Double Hairline Trim */}
+                        <div
+                          className={`pointer-events-none absolute inset-[5px] rounded-[12px] border ${
+                            theme === 'light' ? 'border-amber-700/20' : 'border-amber-300/25'
+                          }`}
+                        />
+                        {/* Subtle Corner Diamond Accents */}
+                        <span className={`pointer-events-none absolute top-2 left-2 w-1.5 h-1.5 rotate-45 ${theme === 'light' ? 'bg-amber-700/55' : 'bg-amber-300/70'}`} />
+                        <span className={`pointer-events-none absolute top-2 right-2 w-1.5 h-1.5 rotate-45 ${theme === 'light' ? 'bg-amber-700/55' : 'bg-amber-300/70'}`} />
+                        <span className={`pointer-events-none absolute bottom-2 left-2 w-1.5 h-1.5 rotate-45 ${theme === 'light' ? 'bg-amber-700/55' : 'bg-amber-300/70'}`} />
+                        <span className={`pointer-events-none absolute bottom-2 right-2 w-1.5 h-1.5 rotate-45 ${theme === 'light' ? 'bg-amber-700/55' : 'bg-amber-300/70'}`} />
+
+                        {/* Invitation Label Kicker with Hairline Dividers */}
+                        <div className="relative z-10 flex items-center justify-center gap-2.5 mb-1.5">
+                          <span className={`h-px w-6 sm:w-8 ${theme === 'light' ? 'bg-gradient-to-r from-transparent to-amber-700/55' : 'bg-gradient-to-r from-transparent to-amber-300/60'}`} />
                           <span
-                            className="truncate max-w-[230px] sm:max-w-[280px] text-[14px]"
+                            className={`text-[11px] sm:text-xs font-khmer font-semibold tracking-[0.06em] ${
+                              theme === 'light' ? 'text-[#8a5310]' : 'text-[#f6d983]'
+                            }`}
+                          >
+                            {ribbonLabel}
+                          </span>
+                          <span className={`h-px w-6 sm:w-8 ${theme === 'light' ? 'bg-gradient-to-l from-transparent to-amber-700/55' : 'bg-gradient-to-l from-transparent to-amber-300/60'}`} />
+                        </div>
+
+                        {/* Guest Name Display */}
+                        <div className="relative z-10 flex items-center justify-center">
+                          <span
+                            className={`truncate max-w-[270px] sm:max-w-[340px] font-medium tracking-wide ${
+                              theme === 'light'
+                                ? 'text-[#3d1f0a]'
+                                : 'text-[#fff8e6] drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]'
+                            }`}
                             style={{
                               fontFamily: resolvedGuestFontFamily || "'Moul', serif",
-                              fontSize: '14px',
-                              lineHeight: '1.7',
+                              fontSize: 'clamp(15px, 3.6vw, 18px)',
+                              lineHeight: '1.75',
                             }}
                           >
                             {guestName && guestName !== 'Your Name' ? guestName : (language === 'kh' ? 'ភ្ញៀវកិត្តិយស' : 'Honored Guest')}
                           </span>
                         </div>
-                      </RoyalGoldRibbonBanner>
+                      </div>
                     </motion.div>
 
                     {/* Bottom Action Button - Slide Right Button for Housewarming, Short Pill for Birthday, Royal Kbach for Wedding */}
@@ -1874,38 +1938,44 @@ export default function EnvelopeModal({
                           id="open-invitation-btn"
                           onClick={handleOpenInvitation}
                           disabled={isOpening}
-                          whileHover={{ scale: 1.02, y: -2 }}
-                          whileTap={{ scale: 0.97 }}
-                          className="relative group w-full py-3.5 sm:py-4 px-5 sm:px-6 rounded-2xl font-bold bg-gradient-to-r from-[#fff3b0] via-[#ffd24d] to-[#f5b80f] hover:from-[#fff7d1] hover:via-[#ffe066] hover:to-[#f5b80f] text-amber-950 shadow-[0_12px_32px_rgba(245,158,11,0.45),0_0_20px_rgba(255,234,167,0.35)] border-2 border-white/90 flex items-center justify-between gap-3 transition-all duration-300 overflow-hidden cursor-pointer select-none backdrop-blur-md"
+                          whileHover={{ scale: 1.02, y: -1 }}
+                          whileTap={{ scale: 0.98 }}
+                          className={`relative group w-full max-w-[320px] sm:max-w-[368px] min-h-[54px] sm:min-h-[58px] mx-auto py-2.5 sm:py-3 px-3.5 sm:px-4 rounded-2xl font-bold bg-gradient-to-b from-[#fae39c] via-[#e8b948] to-[#c99124] hover:from-[#fff0bc] hover:via-[#f0c558] hover:to-[#d39c2b] text-[#261005] flex items-center justify-between gap-3 transition-all duration-200 overflow-hidden cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/80 disabled:opacity-70 disabled:cursor-wait ${
+                            theme === 'light'
+                              ? 'border border-[#8a5310]/45 shadow-[0_10px_24px_rgba(146,84,12,0.26),inset_0_1px_0_rgba(255,255,255,0.85)]'
+                              : 'border border-[#fff4cc]/80 shadow-[0_12px_28px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.65)]'
+                          }`}
                         >
-                          {/* Modern Ambient Glow & Shimmer sweep */}
-                          <div className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-r from-amber-400/20 via-yellow-200/40 to-amber-400/20 animate-pulse" />
-                          <div className="pointer-events-none absolute inset-0 z-[1] -translate-x-[100%] bg-gradient-to-r from-transparent via-white/80 to-transparent transition-transform duration-1000 group-hover:translate-x-[100%]" />
+                          {/* Subtle Inner Hairline Frame */}
+                          <span className="pointer-events-none absolute inset-[3px] rounded-[13px] border border-[#fff9e2]/45 z-[1]" />
 
-                          {/* Left Icon Badge */}
-                          <div className="relative z-[2] w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-amber-950 to-[#451a03] text-amber-300 flex items-center justify-center shadow-md shrink-0 group-hover:scale-105 transition-transform">
-                            <MailOpen className="w-5 h-5 sm:w-5.5 sm:h-5.5 text-amber-200 drop-shadow-xs" />
-                          </div>
+                          {/* Hover-Only Diagonal Light Sheen */}
+                          <span className="pointer-events-none absolute inset-0 z-[1] -translate-x-full bg-gradient-to-r from-transparent via-white/45 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+
+                          {/* Left Embossed Envelope Medallion */}
+                          <span className="relative z-[2] w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-b from-[#33131d] to-[#1a080e] text-[#f6d983] border border-[#f5d06b]/45 flex items-center justify-center shadow-sm shrink-0 transition-transform duration-200 group-hover:scale-105">
+                            <MailOpen className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-[#f6d983]" />
+                          </span>
 
                           {/* Center Text Hierarchy */}
-                          <div className="relative z-[2] flex flex-col items-center justify-center flex-1 px-1">
+                          <span className="relative z-[2] flex flex-col items-center justify-center flex-1 min-w-0 px-1 text-center">
                             <span
-                              className="text-amber-950 font-bold tracking-wide text-sm sm:text-base leading-tight drop-shadow-xs"
+                              className="text-[#261005] font-bold tracking-wide text-[14px] sm:text-[15px] leading-snug truncate max-w-full"
                               style={{ fontFamily: "'Noto Serif Khmer', serif" }}
                             >
                               {isOpening
                                 ? (language === 'kh' ? 'កំពុងបើកសំបុត្រ...' : 'Opening Invitation...')
                                 : (language === 'kh' ? 'បើកសំបុត្រអញ្ជើញ' : 'Open Invitation')}
                             </span>
-                            <span className="text-[10px] sm:text-[11px] font-semibold text-amber-900/80 tracking-wider uppercase font-sans mt-0.5">
-                              {language === 'kh' ? 'ចុចដើម្បីទស្សនាធៀប' : 'Click to view invitation'}
+                            <span className="text-[10.5px] sm:text-[11px] font-semibold text-[#4a250a]/85 tracking-wide leading-tight mt-0.5 truncate max-w-full">
+                              {language === 'kh' ? 'ចុចដើម្បីទស្សនាធៀប' : 'Tap to view invitation'}
                             </span>
-                          </div>
+                          </span>
 
-                          {/* Right Sparkle / Action Indicator */}
-                          <div className="relative z-[2] w-8 h-8 rounded-lg bg-amber-950/10 border border-amber-950/15 flex items-center justify-center text-amber-950 group-hover:bg-amber-950/20 group-hover:scale-110 transition-all shrink-0">
-                            <Sparkles className="w-4 h-4 text-amber-900 animate-spin" style={{ animationDuration: '6s' }} />
-                          </div>
+                          {/* Right Functional Directional Affordance */}
+                          <span className="relative z-[2] w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#261005]/10 border border-[#261005]/15 flex items-center justify-center text-[#261005] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:bg-[#261005]/15 shrink-0">
+                            <ChevronRight className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                          </span>
                         </motion.button>
                       )}
                     </div>
