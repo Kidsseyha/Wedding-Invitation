@@ -3057,7 +3057,7 @@ export default function App() {
         brideEn={event.brideEn || config.bride_name_en || (config.invitation_en as any)?.bride}
         singlePerson={event.singlePerson}
         language={language}
-        isAdmin={!isViewer}
+        isAdmin={!isViewer && !isSharedViewer}
         coverBackground={config.hide_cover_background ? '' : (config.cover_background || 'https://focuz-staging-space.sgp1.cdn.digitaloceanspaces.com/plan-essential/template/free/template-1/free-background.jpg')}
         eventImage={resolveEventCoverImage(event, normalizeCategoryString(event.eventType || event.id) || 'wedding')}
         primaryColor={config.primaryColor || '#f5b80f'}
@@ -3330,26 +3330,28 @@ export default function App() {
                     </motion.button>
                   )}
 
-                  {/* Share Button */}
-                  <motion.button
-                    id="share-btn"
-                    type="button"
-                    onClick={() => {
-                      setShowActionsMenu(false);
-                      setShowShareModal(true);
-                    }}
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.97 }}
-                    className="group relative w-full flex items-center gap-2 px-3 py-2 rounded-full border border-amber-400/80 bg-gradient-to-br from-black/95 via-neutral-900 to-black text-amber-300 shadow-[0_4px_18px_rgba(245,158,11,0.25)] hover:border-amber-300 hover:text-amber-100 transition-all ring-1 ring-amber-400/40 cursor-pointer select-none"
-                    title={language === 'kh' ? 'ចែករំលែកលិខិតអញ្ជើញ / Share Invitation' : 'Share Invitation'}
-                  >
-                    <div className="p-1 rounded-full bg-amber-400/15 group-hover:bg-amber-400/30 transition-colors shrink-0">
-                      <Share2 className="w-3.5 h-3.5 text-amber-300 group-hover:text-amber-200 transition-colors" />
-                    </div>
-                    <span className="text-xs sm:text-[13.5px] font-khmer font-bold text-amber-200 group-hover:text-white transition-colors whitespace-nowrap">
-                      {language === 'kh' ? 'ចែករំលែក' : 'Share'}
-                    </span>
-                  </motion.button>
+                  {/* Share Button (Admin/Creator only, hidden from viewers) */}
+                  {!isViewer && !isSharedViewer && (
+                    <motion.button
+                      id="share-btn"
+                      type="button"
+                      onClick={() => {
+                        setShowActionsMenu(false);
+                        setShowShareModal(true);
+                      }}
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.97 }}
+                      className="group relative w-full flex items-center gap-2 px-3 py-2 rounded-full border border-amber-400/80 bg-gradient-to-br from-black/95 via-neutral-900 to-black text-amber-300 shadow-[0_4px_18px_rgba(245,158,11,0.25)] hover:border-amber-300 hover:text-amber-100 transition-all ring-1 ring-amber-400/40 cursor-pointer select-none"
+                      title={language === 'kh' ? 'ចែករំលែកលិខិតអញ្ជើញ / Share Invitation' : 'Share Invitation'}
+                    >
+                      <div className="p-1 rounded-full bg-amber-400/15 group-hover:bg-amber-400/30 transition-colors shrink-0">
+                        <Share2 className="w-3.5 h-3.5 text-amber-300 group-hover:text-amber-200 transition-colors" />
+                      </div>
+                      <span className="text-xs sm:text-[13.5px] font-khmer font-bold text-amber-200 group-hover:text-white transition-colors whitespace-nowrap">
+                        {language === 'kh' ? 'ចែករំលែក' : 'Share'}
+                      </span>
+                    </motion.button>
+                  )}
 
                   {/* Manage Users Data Button for Owner & Admin Only */}
                   {!isViewer && (checkIsCurrentActorOwner() || checkIsCurrentActorAdmin()) && (

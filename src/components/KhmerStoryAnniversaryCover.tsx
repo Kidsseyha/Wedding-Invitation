@@ -691,7 +691,7 @@ export default function KhmerStoryAnniversaryCover({
 
       {/* 9. Honored Guest Plaque & Optional Guest Selector */}
       <div className="relative z-20 w-full max-w-sm flex flex-col items-center my-1.5 space-y-2">
-        {savedGuestsList.length > 0 && (
+        {isAdmin && allowQuickEdit && savedGuestsList.length > 0 && (
           <div className="w-full max-w-[300px]">
             <label htmlFor="guest-database-dropbox-select" className="sr-only">
               {language === 'kh' ? 'ជ្រើសរើសឈ្មោះភ្ញៀវ' : 'Select Guest'}

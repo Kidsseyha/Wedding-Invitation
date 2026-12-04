@@ -917,7 +917,7 @@ export default function EnvelopeModal({
                     language={language}
                     theme={theme}
                     isOpening={isOpening}
-                    isAdmin={isAdmin}
+                    isAdmin={Boolean(isAdmin && allowQuickEdit)}
                     savedGuestsList={savedGuestsList}
                     eventDate={eventDate}
                     eventTime={eventTime}
@@ -1032,7 +1032,7 @@ export default function EnvelopeModal({
                         coverBackground={coverBackground}
                         onOpenInvitation={handleOpenInvitation}
                         isOpening={isOpening}
-                        isAdmin={isAdmin}
+                        isAdmin={Boolean(isAdmin && allowQuickEdit)}
                         savedGuestsList={savedGuestsList}
                         onSelectFromDropbox={handleSelectFromDropbox}
                         onOpenAddGuestModal={onOpenAddGuestModal}
@@ -1115,7 +1115,7 @@ export default function EnvelopeModal({
                         language={language}
                         onOpenInvitation={handleOpenInvitation}
                         isOpening={isOpening}
-                        isAdmin={isAdmin}
+                        isAdmin={Boolean(isAdmin && allowQuickEdit)}
                         savedGuestsList={savedGuestsList}
                         onSelectFromDropbox={handleSelectFromDropbox}
                         onOpenAddGuestModal={onOpenAddGuestModal}
@@ -1489,7 +1489,7 @@ export default function EnvelopeModal({
 
                     {/* Guest Selection Drop Box & Honored Guest Plaque */}
                     <div className="relative z-10 w-full max-w-[290px] sm:max-w-[330px] flex flex-col items-center my-0.5">
-                      {savedGuestsList.length > 0 && (
+                      {isAdmin && allowQuickEdit && savedGuestsList.length > 0 && (
                         <div className="w-full mb-1.5">
                           <select
                             id="guest-database-dropbox-select"
@@ -1575,7 +1575,7 @@ export default function EnvelopeModal({
                     language={language}
                     theme={theme}
                     isOpening={isOpening}
-                    isAdmin={isAdmin}
+                    isAdmin={Boolean(isAdmin && allowQuickEdit)}
                     savedGuestsList={savedGuestsList}
                     eventDate={eventDate}
                     eventTime={eventTime}
@@ -1841,7 +1841,7 @@ export default function EnvelopeModal({
                       className="relative z-10 my-1.5 sm:my-2.5 text-center w-full flex flex-col items-center"
                     >
                       {/* Database Guests Drop Box */}
-                      {savedGuestsList.length > 0 && (
+                      {isAdmin && allowQuickEdit && savedGuestsList.length > 0 && (
                         <div className="w-full max-w-[290px] sm:max-w-[330px] mb-2 flex items-center justify-center">
                           <select
                             id="guest-database-dropbox-select"
