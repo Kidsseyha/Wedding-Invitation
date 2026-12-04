@@ -11,6 +11,7 @@ import {
   KHMER_SHARE_FONTS,
   decodeKhmerQueryValue,
   detectLanguageFromUrl,
+  detectThemeFromShareUrl,
   getInstantShareUrl,
   shortenUrl,
   getDefaultShareDomain,
@@ -314,5 +315,18 @@ test('Khmer guest name share links put readable Khmer name first without %E1%9E/
   });
   assert.ok(urlWithAmp.startsWith(`${VERCEL_APP_URL}/?name=លោក+វ៉ាន់+សុខា+%26+ភរិយា`));
   assert.equal(new URL(urlWithAmp).searchParams.get('name'), 'លោក វ៉ាន់ សុខា & ភរិយា');
+});
+
+test('detectThemeFromShareUrl defaults shared viewer links exclusively to white (light) theme', () => {
+  assert.equal(detectThemeFromShareUrl('?name=លោក+សុខ&id=u_1__evt', { isAdmin: false, pathname: '/' }), 'light');
+  assert.equal(detectThemeFromShareUrl('?name=លោក+សុខ&id=u_1__evt', { isAdmin: true, pathname: '/' }), 'light');
+  assert.equal(detectThemeFromShareUrl('?share=1&id=u_1__evt', { isAdmin: true, pathname: '/' }), 'light');
+  assert.equal(detectThemeFromShareUrl('', { isAdmin: false, pathname: '/s/wd-123' }), 'light');
+  assert.equal(detectThemeFromShareUrl('', { isAdmin: false, pathname: '/kh/s/wd-123' }), 'light');
+  assert.equal(detectThemeFromShareUrl('', { isAdmin: true, pathname: '/en/s/wd-123' }), 'light');
+  assert.equal(detectThemeFromShareUrl('?id=u_1__evt&type=engagement', { isAdmin: false, pathname: '/' }), 'light');
+  assert.equal(detectThemeFromShareUrl('?theme=white', { isAdmin: true, pathname: '/' }), 'light');
+  assert.equal(detectThemeFromShareUrl('?id=u_1__evt', { isAdmin: true, pathname: '/' }), null);
+  assert.equal(detectThemeFromShareUrl('', { isAdmin: false, pathname: '/' }), null);
 });
 

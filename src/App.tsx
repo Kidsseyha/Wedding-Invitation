@@ -58,6 +58,7 @@ import { buildInvitationMeta, isModernWeddingEvent, normalizeCategoryString, res
 import {
   PUBLIC_APP_URL,
   detectLanguageFromUrl,
+  detectThemeFromShareUrl,
   extractGuestNameFromSearch,
   extractKhmerFontFromSearch,
   isSharedInvitationSearch,
@@ -149,6 +150,19 @@ export default function App() {
   const [showActionsMenu, setShowActionsMenu] = useState(false);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => {
+    if (typeof window !== 'undefined') {
+      const hasLocalAuth =
+        Boolean(auth.currentUser) ||
+        localStorage.getItem('wedding_admin_override') === 'true' ||
+        Boolean((localStorage.getItem('wedding_logged_in_identifier') || '').trim());
+      const forcedShareTheme = detectThemeFromShareUrl(window.location.search, {
+        isAdmin: hasLocalAuth,
+        pathname: window.location.pathname,
+      });
+      if (forcedShareTheme) {
+        return forcedShareTheme;
+      }
+    }
     return (localStorage.getItem('wedding_theme') as ThemeMode) || 'dark';
   });
   const [isThemeTransitioning, setIsThemeTransitioning] = useState(false);
@@ -397,10 +411,6 @@ export default function App() {
       setIsThemeTransitioning(false);
     }, 450);
   };
-
-  useEffect(() => {
-    localStorage.setItem('wedding_theme', theme);
-  }, [theme]);
   const [authUser, setAuthUser] = useState<User | null>(() => auth.currentUser);
   const [localAdminOverride, setLocalAdminOverride] = useState<boolean>(() => {
     return localStorage.getItem('wedding_admin_override') === 'true';
@@ -1441,7 +1451,7 @@ export default function App() {
         params.get('guest') ||
         params.get('to') ||
         params.get('share') ||
-        window.location.pathname.startsWith('/s/')
+        /^(?:\/(?:kh|km|en))?\/s\//i.test(window.location.pathname)
       );
     }
     return false;
@@ -1456,6 +1466,18 @@ export default function App() {
         pathname: window.location.pathname,
       }));
   const isViewer = !isAdmin || isSharedViewer;
+
+  useEffect(() => {
+    if (isSharedViewer && theme !== 'light') {
+      setTheme('light');
+    }
+  }, [isSharedViewer, theme]);
+
+  useEffect(() => {
+    if (!isSharedViewer) {
+      localStorage.setItem('wedding_theme', theme);
+    }
+  }, [theme, isSharedViewer]);
 
   const handleOpenEditor = (tab: TabType = 'couple') => {
     setEditorInitialTab(tab);
@@ -1910,6 +1932,7 @@ export default function App() {
             }
             setLanguage(detectLanguageFromUrl(currentSearch, resolvedUrlObj.pathname));
             setIsFromShareLink(true);
+            setTheme('light');
           } catch {
             // ignore malformed resolved URL
           }
@@ -2988,6 +3011,12 @@ export default function App() {
   })();
 
   const currentTemplateTypeLabel = currentTemplateTypeInfo.label;
+
+  useEffect(() => {
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.style.backgroundColor = rootBgColor;
+    }
+  }, [rootBgColor]);
 
   return (
     <div

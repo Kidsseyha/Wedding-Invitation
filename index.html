@@ -481,9 +481,28 @@
             var el = document.querySelector('meta[' + updates[u][0] + '="' + updates[u][1] + '"]');
             if (el) el.setAttribute('content', updates[u][2]);
           }
+          // Default shared viewer links to White background immediately before React hydrates
+          var hasLocalAuthFlag = false;
+          try {
+            hasLocalAuthFlag =
+              localStorage.getItem('wedding_admin_override') === 'true' ||
+              Boolean((localStorage.getItem('wedding_logged_in_identifier') || '').trim());
+          } catch (eAuth) {}
+          var isViewerThemeLink =
+            isShareView ||
+            (!hasLocalAuthFlag && Boolean(id || rawType || ownerParam));
+          if (isViewerThemeLink && document.documentElement) {
+            document.documentElement.classList.add('share-viewer-white');
+          }
         } catch (e) {}
       })();
     </script>
+    <style>
+      html.share-viewer-white,
+      html.share-viewer-white body {
+        background-color: #f4f1ea;
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Angkor&family=Battambang:wght@400;700;900&family=Bokor&family=Cinzel:wght@500;700&family=Content:wght@400;700&family=Dancing+Script:wght@400;500;600;700&family=Dangrek&family=Fasthand&family=Freehand&family=Great+Vibes&family=Kantumruy+Pro:ital,wght@0,300..700;1,300..700&family=Khmer&family=Konkhmer+Sleokchher&family=Moul&family=Moulpali&family=Norican&family=Noto+Sans+Khmer:wght@300;400;500;600;700;800;900&family=Noto+Serif+Khmer:wght@300;400;500;600;700;800;900&family=Parisienne&family=Playfair+Display:ital,wght@0,600;1,600&family=Satisfy&family=Siemreap&family=Taprom&display=swap" rel="stylesheet" />

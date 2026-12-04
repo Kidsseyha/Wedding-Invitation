@@ -756,7 +756,7 @@ export function isSharedInvitationSearch(
     params.get('share')
   );
   if (hasExplicitShareParam) return true;
-  if (options?.pathname && options.pathname.startsWith('/s/')) return true;
+  if (options?.pathname && /^(?:\/(?:kh|km|en))?\/s\//i.test(options.pathname)) return true;
   if (!options?.isAdmin) {
     return Boolean(
       params.get('id') ||
@@ -766,4 +766,30 @@ export function isSharedInvitationSearch(
     );
   }
   return false;
+}
+
+/**
+ * Resolves the forced theme for shared viewer links.
+ * Shared invitations default exclusively to White ('light') theme.
+ */
+export function detectThemeFromShareUrl(
+  search?: string | null,
+  options?: { isAdmin?: boolean; pathname?: string }
+): 'light' | null {
+  const normalized = search ? (search.startsWith('?') ? search.slice(1) : search) : '';
+  if (normalized) {
+    try {
+      const params = new URLSearchParams(normalized);
+      const themeParam = (params.get('theme') || '').trim().toLowerCase();
+      if (themeParam === 'light' || themeParam === 'white') {
+        return 'light';
+      }
+    } catch {
+      // ignore malformed query string
+    }
+  }
+  if (isSharedInvitationSearch(search || '', options)) {
+    return 'light';
+  }
+  return null;
 }
