@@ -4,7 +4,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import path from 'path';
 import fs from 'fs';
 import dns from 'dns';
-import { findTemplatePreset } from './src/data/eventTemplates';
+import { EVENT_PRESETS, findTemplatePreset } from './src/data/eventTemplates';
 import {
   buildInvitationMeta,
   injectMetaIntoHtml,
@@ -1518,9 +1518,10 @@ app.get('/api/event', async (req, res) => {
 });
 
 // List all saved template IDs on server (strictly isolated per user DB)
-app.get('/api/templates', (req, res) => {
+app.get('/api/templates', async (req, res) => {
   const ownerId = (req.query.ownerId as string | undefined)?.trim();
   const ownerEmail = (req.query.ownerEmail as string | undefined)?.trim();
+  const forceRefresh = Boolean(req.query._t || req.query.force === '1' || req.query.force === 'true');
   const dbId = resolveRecordDatabaseId({ ownerId, ownerEmail });
 
   let sourceEvents: Record<string, any>;
@@ -1534,6 +1535,57 @@ app.get('/api/templates', (req, res) => {
       }
     }
     sourceEvents = { ...legacyOwned, ...userDbEvents };
+
+    // On force refresh (or when local DB is empty), reconcile all saved templates with Firestore
+    if ((forceRefresh || Object.keys(sourceEvents).length === 0) && rawFirebaseConfig.projectId) {
+      try {
+        const candidateIds = Array.from(
+          new Set([
+            ...EVENT_PRESETS.map((p) => getScopedEventId(p.sampleEvent.id, dbId)),
+            ...Object.keys(sourceEvents)
+              .filter((k) => !k.startsWith('type_') && !k.startsWith('user_') && k !== 'default')
+              .map((k) => getScopedEventId(sourceEvents[k]?.id || k, dbId)),
+          ])
+        );
+        const fsResults = await Promise.all(
+          candidateIds.map((scopedId) =>
+            fetchEventFromFirestoreRest({
+              projectId: rawFirebaseConfig.projectId,
+              databaseId: (rawFirebaseConfig as any).firestoreDatabaseId || '(default)',
+              apiKey: rawFirebaseConfig.apiKey,
+              eventId: scopedId,
+              ownerId: dbId,
+              ownerEmail,
+              timeoutMs: 1800,
+            }).catch(() => null)
+          )
+        );
+        let updatedDisk = false;
+        for (const rawFsDoc of fsResults) {
+          if (!rawFsDoc) continue;
+          const fsDoc = rehydrateEventPortraitFields(rawFsDoc) || rawFsDoc;
+          if (!fsDoc || (fsDoc.ownerId && fsDoc.ownerId !== dbId)) continue;
+          const targetId = getScopedEventId(fsDoc.id || '', dbId);
+          const normalizedFsDoc = { ...fsDoc, id: targetId, ownerId: dbId };
+          const localExisting = sourceEvents[targetId] || userDbEvents[targetId];
+          const localTs = localExisting?.updatedAt ? new Date(localExisting.updatedAt).getTime() : 0;
+          const remoteTs = normalizedFsDoc.updatedAt ? new Date(normalizedFsDoc.updatedAt).getTime() : 0;
+          if (!localExisting || remoteTs > localTs) {
+            sourceEvents[targetId] = normalizedFsDoc;
+            userDbEvents[targetId] = normalizedFsDoc;
+            if (normalizedFsDoc.eventType) {
+              userDbEvents[`user_${dbId}_type_${normalizedFsDoc.eventType}`] = normalizedFsDoc;
+            }
+            updatedDisk = true;
+          }
+        }
+        if (updatedDisk) {
+          writeUserDbJson(dbId, 'events.json', userDbEvents, true);
+        }
+      } catch {
+        // ignore Firestore REST reconcile errors
+      }
+    }
   } else {
     const globalEvents = getSavedEvents();
     sourceEvents = {};
@@ -1547,15 +1599,18 @@ app.get('/api/templates', (req, res) => {
   const list = Object.keys(sourceEvents)
     .filter(key => !key.startsWith('type_') && !key.startsWith('user_') && key !== 'default')
     .filter(key => (dbId && dbId !== GUEST_PUBLIC_SCOPE ? !sourceEvents[key]?.ownerId || sourceEvents[key]?.ownerId === dbId : true))
-    .map(key => ({
-      key,
-      id: sourceEvents[key]?.id,
-      name: sourceEvents[key]?.name,
-      eventType: sourceEvents[key]?.eventType,
-      ownerId: sourceEvents[key]?.ownerId,
-      updatedAt: sourceEvents[key]?.updatedAt,
-      event: sourceEvents[key],
-    }));
+    .map(key => {
+      const hydrated = rehydrateEventPortraitFields(sourceEvents[key]) || sourceEvents[key];
+      return {
+        key,
+        id: hydrated?.id,
+        name: hydrated?.name,
+        eventType: hydrated?.eventType,
+        ownerId: hydrated?.ownerId,
+        updatedAt: hydrated?.updatedAt,
+        event: hydrated,
+      };
+    });
   res.json({ success: true, templates: list });
 });
 

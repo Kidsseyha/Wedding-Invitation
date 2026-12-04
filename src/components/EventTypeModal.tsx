@@ -232,8 +232,13 @@ export default function EventTypeModal({
       setPreserveDesignSettings(false);
     }
 
-    if (isOpen && effectiveScope && effectiveScope !== 'guest_public') {
-      fetchUserTemplatesFromFirebase(effectiveScope)
+    if (isOpen && effectiveScope) {
+      const extraCustomIds = localCustom.map((c) => c?.id).filter((id): id is string => Boolean(id));
+      fetchUserTemplatesFromFirebase(effectiveScope, {
+        forceServer: true,
+        extraEventIds: extraCustomIds,
+        ownerEmail: effectiveOwnerEmail || undefined,
+      })
         .then((cloudEvents) => {
           if (!cloudEvents || cloudEvents.length === 0) return;
           const delSet = new Set(localDeleted);
@@ -241,19 +246,43 @@ export default function EventTypeModal({
           for (const c of localCustom) {
             if (c?.id && !delSet.has(c.id)) mergedCustom.set(c.id, c);
           }
-          for (const evt of cloudEvents) {
-            if (!evt?.id) continue;
-            // Save user's customized presets locally so All Templates / Share shows them too
+          for (const rawEvt of cloudEvents) {
+            if (!rawEvt?.id) continue;
+            const evt = sanitizeWeddingEvent(rawEvt);
+            const canonicalScopedId =
+              effectiveScope !== 'guest_public' ? getScopedEventId(evt.id, effectiveScope) : evt.id;
+            const stripped = stripScopedEventId(canonicalScopedId);
+            const matchedPreset = EVENT_PRESETS.find(
+              (p) =>
+                p.sampleEvent.id === stripped ||
+                p.id === stripped ||
+                p.id === evt.templateId ||
+                p.sampleEvent.id === evt.templateId
+            );
+            const sampleId = matchedPreset?.sampleEvent?.id || stripped;
+            const presetId = evt.templateId || matchedPreset?.id || '';
+            const normalizedEvt: WeddingEvent = {
+              ...evt,
+              id: canonicalScopedId,
+              ...(presetId ? { templateId: presetId } : {}),
+            };
+            // Save user's customized presets locally under all lookup keys so All Templates / Share shows them too
             try {
-              localStorage.setItem(getUserStorageKey(`wedding_template_saved_${evt.id}`, effectiveScope), JSON.stringify(evt));
-              const stripped = stripScopedEventId(evt.id);
+              const serialized = JSON.stringify(normalizedEvt);
+              localStorage.setItem(getUserStorageKey(`wedding_template_saved_${canonicalScopedId}`, effectiveScope), serialized);
               if (stripped) {
-                localStorage.setItem(getUserStorageKey(`wedding_template_saved_${stripped}`, effectiveScope), JSON.stringify(evt));
+                localStorage.setItem(getUserStorageKey(`wedding_template_saved_${stripped}`, effectiveScope), serialized);
+              }
+              if (sampleId) {
+                localStorage.setItem(getUserStorageKey(`wedding_template_saved_${sampleId}`, effectiveScope), serialized);
+              }
+              if (presetId) {
+                localStorage.setItem(getUserStorageKey(`wedding_template_saved_${presetId}`, effectiveScope), serialized);
               }
             } catch {}
 
-            if ((evt.id.includes('custom-event-') || evt.templateId?.includes('custom-event-')) && !delSet.has(evt.id)) {
-              mergedCustom.set(evt.id, evt);
+            if ((canonicalScopedId.includes('custom-event-') || presetId.includes('custom-event-')) && !delSet.has(canonicalScopedId)) {
+              mergedCustom.set(canonicalScopedId, normalizedEvt);
             }
           }
           const finalCustom = Array.from(mergedCustom.values());
@@ -264,7 +293,7 @@ export default function EventTypeModal({
         })
         .catch(() => {});
     }
-  }, [effectiveScope, isOpen]);
+  }, [effectiveScope, effectiveOwnerEmail, isOpen]);
 
   const handleTogglePreserveDesign = (val: boolean) => {
     setPreserveDesignSettings(val);
@@ -276,14 +305,29 @@ export default function EventTypeModal({
   const getSavedTemplateData = (presetId: string): WeddingEvent | null => {
     if (typeof window === 'undefined') return null;
     try {
-      const scopedId = getScopedEventId(presetId, effectiveScope);
-      const storedScoped = localStorage.getItem(getUserStorageKey(`wedding_template_saved_${scopedId}`, effectiveScope));
-      if (storedScoped) {
-        return JSON.parse(storedScoped);
-      }
-      const storedBase = localStorage.getItem(getUserStorageKey(`wedding_template_saved_${presetId}`, effectiveScope));
-      if (storedBase) {
-        return JSON.parse(storedBase);
+      const stripped = stripScopedEventId(presetId);
+      const matchedPreset = EVENT_PRESETS.find(
+        (p) => p.id === stripped || p.sampleEvent.id === stripped
+      );
+      const candidateKeys = Array.from(
+        new Set(
+          [
+            getScopedEventId(presetId, effectiveScope),
+            presetId,
+            stripped,
+            matchedPreset?.sampleEvent?.id
+              ? getScopedEventId(matchedPreset.sampleEvent.id, effectiveScope)
+              : '',
+            matchedPreset?.sampleEvent?.id || '',
+            matchedPreset?.id || '',
+          ].filter(Boolean)
+        )
+      );
+      for (const candidate of candidateKeys) {
+        const stored = localStorage.getItem(getUserStorageKey(`wedding_template_saved_${candidate}`, effectiveScope));
+        if (stored) {
+          return JSON.parse(stored);
+        }
       }
     } catch (e) {}
     return null;

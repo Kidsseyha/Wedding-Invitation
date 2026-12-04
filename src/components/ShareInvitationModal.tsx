@@ -161,7 +161,14 @@ export default function ShareInvitationModal({
       return;
     }
     let cancelled = false;
-    fetchUserTemplatesFromFirebase(effectiveScope)
+    const localState = readShareTemplatesStorageState(effectiveScope);
+    const extraCustomIds = (localState.customTemplates || [])
+      .map((c: any) => String(c?.id || ''))
+      .filter(Boolean);
+    fetchUserTemplatesFromFirebase(effectiveScope, {
+      forceServer: true,
+      extraEventIds: extraCustomIds,
+    })
       .then((cloudEvents) => {
         if (cancelled) return;
         isCloudSyncedRef.current = true;

@@ -1175,11 +1175,14 @@ export async function checkDatabasesAndFetchEvent(
  */
 export async function fetchUserTemplatesFromFirebase(
   ownerId: string,
-  options?: { timeoutMs?: number; forceServer?: boolean }
+  options?: { timeoutMs?: number; forceServer?: boolean; extraEventIds?: string[]; ownerEmail?: string }
 ): Promise<WeddingEvent[]> {
-  if (!ownerId || ownerId === GUEST_PUBLIC_SCOPE) return [];
+  const effectiveOwner = (ownerId || '').trim() || GUEST_PUBLIC_SCOPE;
   const results = new Map<string, WeddingEvent>();
-  const targetDbId = resolveRecordDatabaseId({ ownerId });
+  const targetDbId =
+    effectiveOwner !== GUEST_PUBLIC_SCOPE
+      ? resolveRecordDatabaseId({ ownerId: effectiveOwner, ownerEmail: options?.ownerEmail })
+      : GUEST_PUBLIC_SCOPE;
   const timeoutMs = options?.timeoutMs ?? (options?.forceServer ? 3500 : 2500);
   const forceServer = Boolean(options?.forceServer);
 
@@ -1188,8 +1191,15 @@ export async function fetchUserTemplatesFromFirebase(
     const timerId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
       const cacheBust = forceServer ? `&_t=${Date.now()}` : '';
+      const ownerQuery =
+        effectiveOwner !== GUEST_PUBLIC_SCOPE ? `ownerId=${encodeURIComponent(effectiveOwner)}` : '';
+      const emailQuery =
+        options?.ownerEmail && effectiveOwner !== GUEST_PUBLIC_SCOPE
+          ? `&ownerEmail=${encodeURIComponent(options.ownerEmail)}`
+          : '';
+      const queryStr = [ownerQuery, emailQuery, cacheBust.replace(/^&/, '')].filter(Boolean).join('&');
       const res = await fetch(
-        `/api/templates?ownerId=${encodeURIComponent(ownerId)}${cacheBust}`,
+        `/api/templates${queryStr ? `?${queryStr}` : ''}`,
         {
           ...(forceServer ? { cache: 'no-store' as RequestCache } : {}),
           ...(controller ? { signal: controller.signal } : {}),
@@ -1200,13 +1210,16 @@ export async function fetchUserTemplatesFromFirebase(
         if (data?.success && Array.isArray(data.templates)) {
           return data.templates
             .map((t: any) => t?.event || t)
-            .filter(
-              (evt: any) =>
-                evt &&
-                evt.id &&
-                !isGlobalSharedPresetId(evt.id) &&
-                (!evt.ownerId || evt.ownerId === targetDbId || evt.ownerId === ownerId)
-            ) as WeddingEvent[];
+            .filter((evt: any) => {
+              if (!evt || !evt.id) return false;
+              if (targetDbId !== GUEST_PUBLIC_SCOPE) {
+                return (
+                  !isGlobalSharedPresetId(evt.id) &&
+                  (!evt.ownerId || evt.ownerId === targetDbId || evt.ownerId === effectiveOwner)
+                );
+              }
+              return !evt.ownerId || evt.ownerId === GUEST_PUBLIC_SCOPE;
+            }) as WeddingEvent[];
         }
       }
     } catch {
@@ -1226,7 +1239,12 @@ export async function fetchUserTemplatesFromFirebase(
   const subFsPromise: Promise<WeddingEvent[]> =
     !skipFsTemplates && targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE
       ? raceWithTimeout(
-          runDocsQuery(collection(db, USER_DATABASES_COLLECTION, targetDbId, 'events'))
+          runDocsQuery(
+            query(
+              collection(db, USER_DATABASES_COLLECTION, targetDbId, 'events'),
+              where('ownerId', '==', targetDbId)
+            )
+          )
             .then((subSnap) => {
               const list: WeddingEvent[] = [];
               subSnap.forEach((docSnap) => {
@@ -1243,51 +1261,69 @@ export async function fetchUserTemplatesFromFirebase(
         ).then((r) => r.value)
       : Promise.resolve([]);
 
-  const topFsPromise: Promise<WeddingEvent[]> = !skipFsTemplates
-    ? raceWithTimeout(
-        runDocsQuery(query(collection(db, 'events'), where('ownerId', '==', ownerId)))
-          .then((snap) => {
-            const list: WeddingEvent[] = [];
-            snap.forEach((docSnap) => {
-              const evt = rehydrateEventPortraitFields(docSnap.data() as WeddingEvent);
-              if (evt && docSnap.id && !isGlobalSharedPresetId(docSnap.id)) {
-                list.push({ ...evt, id: evt.id || docSnap.id });
-              }
-            });
-            return list;
-          })
-          .catch(() => [] as WeddingEvent[]),
-        fsTemplateTimeoutMs,
-        [] as WeddingEvent[]
-      ).then((r) => r.value)
-    : Promise.resolve([]);
+  const topFsPromise: Promise<WeddingEvent[]> =
+    !skipFsTemplates && targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE
+      ? raceWithTimeout(
+          runDocsQuery(query(collection(db, 'events'), where('ownerId', '==', targetDbId)))
+            .then((snap) => {
+              const list: WeddingEvent[] = [];
+              snap.forEach((docSnap) => {
+                const evt = rehydrateEventPortraitFields(docSnap.data() as WeddingEvent);
+                if (evt && docSnap.id && !isGlobalSharedPresetId(docSnap.id)) {
+                  list.push({ ...evt, id: evt.id || docSnap.id });
+                }
+              });
+              return list;
+            })
+            .catch(() => [] as WeddingEvent[]),
+          fsTemplateTimeoutMs,
+          [] as WeddingEvent[]
+        ).then((r) => r.value)
+      : Promise.resolve([]);
 
   const directPresetDocsPromise: Promise<WeddingEvent[]> =
     targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE && firebaseConfig.projectId
-      ? Promise.all(
-          EVENT_PRESETS.map(async (preset) => {
-            const sampleId = preset.sampleEvent?.id;
-            if (!sampleId) return null;
-            const scopedId = `${targetDbId}__${sampleId}`;
-            try {
-              const docEvt = await fetchEventFromFirestoreRest({
-                projectId: firebaseConfig.projectId,
-                databaseId: (firebaseConfig as any).firestoreDatabaseId || '(default)',
-                apiKey: firebaseConfig.apiKey,
-                eventId: scopedId,
-                ownerId: targetDbId,
-                timeoutMs: Math.min(fsTemplateTimeoutMs, 2600),
-              });
-              if (docEvt && (!docEvt.ownerId || docEvt.ownerId === targetDbId || docEvt.ownerId === ownerId)) {
-                const hydrated = rehydrateEventPortraitFields(docEvt as WeddingEvent);
-                return hydrated ? { ...hydrated, id: hydrated.id || scopedId } : null;
-              }
-            } catch {
-              // ignore individual doc fetch error
+      ? (() => {
+          const baseIds = new Set<string>();
+          for (const preset of EVENT_PRESETS) {
+            if (preset.sampleEvent?.id) baseIds.add(preset.sampleEvent.id);
+            if (preset.id) baseIds.add(preset.id);
+          }
+          for (const extraId of options?.extraEventIds || []) {
+            if (extraId && typeof extraId === 'string') {
+              baseIds.add(stripScopedEventId(extraId.trim()));
             }
-            return null;
-          })
-        ).then((items) => items.filter((item): item is WeddingEvent => Boolean(item)))
+          }
+          const scopedCandidateIds = Array.from(baseIds)
+            .filter(Boolean)
+            .map((baseId) => getScopedEventId(baseId, targetDbId));
+
+          return Promise.all(
+            scopedCandidateIds.map(async (scopedId) => {
+              try {
+                const docEvt = await fetchEventFromFirestoreRest({
+                  projectId: firebaseConfig.projectId,
+                  databaseId: (firebaseConfig as any).firestoreDatabaseId || '(default)',
+                  apiKey: firebaseConfig.apiKey,
+                  eventId: scopedId,
+                  ownerId: targetDbId,
+                  ownerEmail: options?.ownerEmail,
+                  timeoutMs: Math.min(fsTemplateTimeoutMs, 2600),
+                });
+                if (
+                  docEvt &&
+                  (!docEvt.ownerId || docEvt.ownerId === targetDbId || docEvt.ownerId === effectiveOwner)
+                ) {
+                  const hydrated = rehydrateEventPortraitFields(docEvt as WeddingEvent);
+                  return hydrated ? { ...hydrated, id: hydrated.id || scopedId } : null;
+                }
+              } catch {
+                // ignore individual doc fetch error
+              }
+              return null;
+            })
+          ).then((items) => items.filter((item): item is WeddingEvent => Boolean(item)));
+        })()
       : Promise.resolve([]);
 
   const [restList, subList, topList, directList] = await Promise.all([
@@ -1302,7 +1338,11 @@ export async function fetchUserTemplatesFromFirebase(
     if (!evt || !evt.id) continue;
     const canonicalId =
       targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE ? getScopedEventId(evt.id, targetDbId) : evt.id;
-    const normalizedEvt = { ...evt, id: canonicalId };
+    const normalizedEvt = {
+      ...evt,
+      id: canonicalId,
+      ...(targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE && !evt.ownerId ? { ownerId: targetDbId } : {}),
+    };
     const prev = results.get(canonicalId);
     if (!prev) {
       results.set(canonicalId, normalizedEvt);
