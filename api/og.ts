@@ -151,6 +151,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
     const eventId = getQueryParam(params, req, 'id').trim();
     const ownerId = getQueryParam(params, req, 'ownerId').trim();
+    const tplHint = getQueryParam(params, req, 'tpl').trim();
     const rawType = (getQueryParam(params, req, 'type') || getQueryParam(params, req, 'category')).trim();
     const rawGuest = (
       getQueryParam(params, req, 'name') ||
@@ -174,13 +175,19 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       });
     }
 
-    if (!targetEvent && eventId) {
-      const strippedId = stripScopedEventId(eventId);
-      const idPreset = findTemplatePreset(strippedId);
+    if (!targetEvent && (eventId || tplHint)) {
+      const strippedId = eventId ? stripScopedEventId(eventId) : '';
+      const idPreset =
+        (strippedId ? findTemplatePreset(strippedId) : undefined) ||
+        (tplHint ? findTemplatePreset(stripScopedEventId(tplHint)) : undefined);
       const effectiveOwner = ownerId || (eventId.includes('__') ? eventId.split('__')[0] : '');
       if (idPreset && effectiveOwner) {
         const candidateIds = Array.from(
-          new Set([idPreset.sampleEvent?.id, idPreset.id].filter((cid): cid is string => Boolean(cid) && cid !== strippedId))
+          new Set(
+            [idPreset.sampleEvent?.id, idPreset.id, tplHint ? stripScopedEventId(tplHint) : ''].filter(
+              (cid): cid is string => Boolean(cid) && cid !== strippedId
+            )
+          )
         );
         for (const cid of candidateIds) {
           targetEvent = await fetchEventFromFirestoreRest({
@@ -209,13 +216,16 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       if (!targetEvent || (loadedCat && loadedCat !== eventType)) {
         const preset =
           (eventId ? findTemplatePreset(stripScopedEventId(eventId)) : undefined) ||
+          (tplHint ? findTemplatePreset(stripScopedEventId(tplHint)) : undefined) ||
           findTemplatePreset(eventType);
         if (preset) targetEvent = preset.sampleEvent;
       }
     }
 
-    if (!targetEvent && eventId) {
-      const preset = findTemplatePreset(stripScopedEventId(eventId));
+    if (!targetEvent && (eventId || tplHint)) {
+      const preset =
+        (eventId ? findTemplatePreset(stripScopedEventId(eventId)) : undefined) ||
+        (tplHint ? findTemplatePreset(stripScopedEventId(tplHint)) : undefined);
       if (preset) targetEvent = preset.sampleEvent;
     }
 

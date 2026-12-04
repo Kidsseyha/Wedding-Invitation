@@ -46,18 +46,19 @@ import { fetchGuestsFromFirebase, deleteGuestFromFirebase } from '../lib/firebas
 import { fetchUserTemplatesFromFirebase, saveEventReliable } from '../lib/firebaseServices';
 import { isFirestoreKnownUnavailable } from '../lib/firebase';
 import { GuestPreset } from '../data/guests';
-import { EVENT_PRESETS, getCategoryCoverImage } from '../data/eventTemplates';
+import { EVENT_PRESETS, findTemplatePreset, getCategoryCoverImage } from '../data/eventTemplates';
 import {
   buildAllShareTemplates,
   buildInvitationMeta,
   InvitationCategory,
   isInvalidCoverValue,
+  isModernWeddingEvent,
   readShareTemplatesStorageState,
   rehydrateEventPortraitFields,
   resolveSelectedShareTemplateId,
   ShareTemplateOption,
 } from '../utils/shareMeta';
-import { getEventTimestampMs } from '../utils/saveHelpers';
+import { getEventTimestampMs, pickNewestDatabaseEvent } from '../utils/saveHelpers';
 import {
   extractScopeFromEventId,
   getScopedEventId,
@@ -151,41 +152,62 @@ export default function ShareInvitationModal({
     };
   }, [currentEvent, eventId, eventType, eventName, singlePerson, groom, bride, weddingDate, locationName, coverImage]);
 
+  const isCloudSyncedRef = useRef<boolean>(false);
+
   useEffect(() => {
-    if (!isOpen || !effectiveScope || effectiveScope === 'guest_public') return;
+    if (!isOpen || !effectiveScope || effectiveScope === 'guest_public') {
+      isCloudSyncedRef.current = false;
+      return;
+    }
     let cancelled = false;
     fetchUserTemplatesFromFirebase(effectiveScope)
       .then((cloudEvents) => {
         if (cancelled) return;
+        isCloudSyncedRef.current = true;
         const safeCloud = Array.isArray(cloudEvents) ? cloudEvents : [];
         let updatedAny = false;
         const cloudById = new Map<string, WeddingEvent>();
         for (const rawEvt of safeCloud) {
           const evt = rehydrateEventPortraitFields(rawEvt);
           if (!evt || typeof evt !== 'object' || !evt.id) continue;
-          cloudById.set(evt.id, evt);
-          const scopedKey = getUserStorageKey(`wedding_template_saved_${evt.id}`, effectiveScope);
-          const strippedId = stripScopedEventId(evt.id);
+          const canonicalScopedId = getScopedEventId(evt.id, effectiveScope);
+          const normalizedEvt: WeddingEvent = { ...evt, id: canonicalScopedId };
+          cloudById.set(canonicalScopedId, normalizedEvt);
+
+          const strippedId = stripScopedEventId(canonicalScopedId);
+          const matchedPreset =
+            (strippedId ? findTemplatePreset(strippedId) : undefined) ||
+            (normalizedEvt.templateId ? findTemplatePreset(normalizedEvt.templateId) : undefined);
+          const resolvedTemplateId = normalizedEvt.templateId || matchedPreset?.id || '';
+
+          const scopedKey = getUserStorageKey(`wedding_template_saved_${canonicalScopedId}`, effectiveScope);
           const strippedKey = strippedId
             ? getUserStorageKey(`wedding_template_saved_${strippedId}`, effectiveScope)
             : '';
           const templateKey =
-            evt.templateId && evt.templateId !== strippedId
-              ? getUserStorageKey(`wedding_template_saved_${evt.templateId}`, effectiveScope)
+            resolvedTemplateId && resolvedTemplateId !== strippedId
+              ? getUserStorageKey(`wedding_template_saved_${resolvedTemplateId}`, effectiveScope)
               : '';
           try {
-            const existingRaw = localStorage.getItem(scopedKey);
-            const existingEvt = existingRaw ? JSON.parse(existingRaw) : null;
-            const incomingMs = getEventTimestampMs(evt);
-            const existingMs = getEventTimestampMs(existingEvt);
-            if (!existingEvt || incomingMs > existingMs) {
-              const serialized = JSON.stringify(evt);
-              localStorage.setItem(scopedKey, serialized);
-              if (strippedKey) {
-                localStorage.setItem(strippedKey, serialized);
+            const incomingMs = getEventTimestampMs(normalizedEvt);
+            const keysToCheck = [scopedKey, strippedKey, templateKey].filter(Boolean);
+            let shouldWrite = false;
+            for (const k of keysToCheck) {
+              const raw = localStorage.getItem(k);
+              const parsed = raw ? JSON.parse(raw) : null;
+              const existingMs = getEventTimestampMs(parsed);
+              if (!parsed || incomingMs >= existingMs) {
+                shouldWrite = true;
+                break;
               }
-              if (templateKey) {
-                localStorage.setItem(templateKey, serialized);
+            }
+            if (shouldWrite) {
+              const serialized = JSON.stringify({
+                ...normalizedEvt,
+                ...(resolvedTemplateId ? { templateId: resolvedTemplateId } : {}),
+              });
+              for (const k of keysToCheck) {
+                localStorage.setItem(k, serialized);
               }
               updatedAny = true;
             }
@@ -195,26 +217,42 @@ export default function ShareInvitationModal({
           setCloudSyncVersion((v) => v + 1);
         }
 
-        // Push all locally or server-saved templates to Firestore so Vercel /api/og, /api/og-image,
-        // and viewer links always serve the exact chosen Digital Invitation template and Main Couple Portrait.
+        // Push locally edited templates to Firestore ONLY when the local record is newer than cloud
         if (isAdmin) {
           const snapshot = readShareTemplatesStorageState(effectiveScope);
           const localCandidates = [
             ...(fallbackCurrentEvent ? [fallbackCurrentEvent] : []),
             ...Object.values(snapshot.savedEventsById),
-            ...Array.from(cloudById.values()),
           ];
-          const pushedIds = new Set<string>();
+          const groupedByScopedId = new Map<string, WeddingEvent[]>();
           for (const rawLocal of localCandidates) {
             if (!rawLocal || typeof rawLocal !== 'object' || !rawLocal.id) continue;
-            const scopedId = getScopedEventId(rawLocal.id, effectiveScope);
-            if (pushedIds.has(scopedId)) continue;
-            pushedIds.add(scopedId);
-            const localMs = getEventTimestampMs(rawLocal);
-            if (localMs > 0 || Boolean(rawLocal.updatedAt) || Boolean(rawLocal.image)) {
+            const hydratedLocal = rehydrateEventPortraitFields(rawLocal as WeddingEvent) || (rawLocal as WeddingEvent);
+            const rawStripped = stripScopedEventId(hydratedLocal.id);
+            const preset =
+              findTemplatePreset(rawStripped) ||
+              (hydratedLocal.templateId ? findTemplatePreset(hydratedLocal.templateId) : undefined);
+            const canonicalBaseId = preset?.sampleEvent?.id || rawStripped;
+            const scopedId = getScopedEventId(canonicalBaseId, effectiveScope);
+            const list = groupedByScopedId.get(scopedId) || [];
+            list.push({
+              ...hydratedLocal,
+              id: scopedId,
+              ...(preset?.id && !hydratedLocal.templateId ? { templateId: preset.id } : {}),
+            });
+            groupedByScopedId.set(scopedId, list);
+          }
+
+          for (const [scopedId, group] of groupedByScopedId.entries()) {
+            const newestLocal = pickNewestDatabaseEvent<WeddingEvent>(group);
+            if (!newestLocal) continue;
+            const localMs = getEventTimestampMs(newestLocal);
+            const cloudEvt = cloudById.get(scopedId);
+            const cloudMs = getEventTimestampMs(cloudEvt);
+            if (localMs > 0 && (!cloudEvt || localMs > cloudMs)) {
               void saveEventReliable(
                 {
-                  ...(rawLocal as WeddingEvent),
+                  ...newestLocal,
                   id: scopedId,
                   ownerId: effectiveScope,
                 },
@@ -224,7 +262,9 @@ export default function ShareInvitationModal({
           }
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        isCloudSyncedRef.current = true;
+      });
     return () => {
       cancelled = true;
     };
@@ -473,8 +513,17 @@ export default function ShareInvitationModal({
   // Information retrieval from the selected template in All Templates
   const curStrippedId = fallbackCurrentEvent?.id ? stripScopedEventId(fallbackCurrentEvent.id) : '';
   const selStrippedId = selectedTemplate.eventId ? stripScopedEventId(selectedTemplate.eventId) : '';
+  const curIsModern = fallbackCurrentEvent ? isModernWeddingEvent(fallbackCurrentEvent) : false;
+  const selIsModern = isModernWeddingEvent(
+    selectedTemplate.event || {
+      id: selectedTemplate.eventId,
+      templateId: selectedTemplate.templateId,
+      name: selectedTemplate.titleKh || selectedTemplate.titleEn,
+    }
+  );
   const isSameTemplateAsCurrent = Boolean(
     fallbackCurrentEvent &&
+      curIsModern === selIsModern &&
       ((curStrippedId && selStrippedId && curStrippedId === selStrippedId) ||
         (fallbackCurrentEvent.templateId &&
           (fallbackCurrentEvent.templateId === selectedTemplate.templateId ||
@@ -665,6 +714,14 @@ export default function ShareInvitationModal({
   const [flushedUpdatedAtMap, setFlushedUpdatedAtMap] = useState<Record<string, string>>({});
 
   const flushActiveInvitationToCloud = async (force: boolean = false): Promise<void> => {
+    if (!force) {
+      if (!isCloudSyncedRef.current) {
+        return Promise.resolve();
+      }
+      if (!selectedTemplate.hasSavedData && !isSameTemplateAsCurrent) {
+        return Promise.resolve();
+      }
+    }
     const cleanCover = !isInvalidCoverValue(effectiveCoverImage) ? effectiveCoverImage : '';
     const flushSig = `${effectiveScope}|${activeEventId}|${selectedCategory}|${cleanCover}|${selectedKhmerFontSlug}`;
     if (!force && lastFlushedSigRef.current === flushSig) {
@@ -686,10 +743,13 @@ export default function ShareInvitationModal({
       const coverChanged =
         Boolean(cleanCover) &&
         cleanCover !== (selectedEventData?.image || selectedEventData?.cover_image || selectedEventData?.config?.image || '');
+      const existingUpdatedAt =
+        selectedEventData?.updatedAt ||
+        (isSameTemplateAsCurrent ? (fallbackCurrentEvent as WeddingEvent | null)?.updatedAt : undefined);
       const nowIso =
-        force || coverChanged || !selectedEventData?.updatedAt
+        coverChanged || !existingUpdatedAt
           ? new Date().toISOString()
-          : selectedEventData.updatedAt;
+          : existingUpdatedAt;
       const baseEvent = {
         ...((selectedEventData || {}) as WeddingEvent),
         ...(isSameTemplateAsCurrent && fallbackCurrentEvent ? (fallbackCurrentEvent as WeddingEvent) : {}),
@@ -760,7 +820,7 @@ export default function ShareInvitationModal({
     }
     void flushActiveInvitationToCloud(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, effectiveScope, activeEventId, selectedCategory, effectiveCoverImage, selectedKhmerFontSlug]);
+  }, [isOpen, effectiveScope, activeEventId, selectedCategory, effectiveCoverImage, selectedKhmerFontSlug, cloudSyncVersion]);
 
   const resolveFreshShareLink = async (
     targetUrl: string = fullUrl,
@@ -1179,7 +1239,8 @@ Your presence will make our day truly special! 🙏✨`;
             animate={{ scale: 1, y: 0 }}
             exit={{ scale: 0.94, y: 20 }}
             onClick={(e) => e.stopPropagation()}
-            className={`relative w-full max-w-lg ${
+            style={{ width: '480px', maxWidth: '100%' }}
+            className={`relative w-full max-w-[480px] ${
               isLight
                 ? 'bg-white border-amber-500/40 text-neutral-900 shadow-[0_10px_40px_rgba(245,158,11,0.15)]'
                 : 'bg-black border-amber-500/50 text-white shadow-[0_0_50px_rgba(245,158,11,0.18)]'

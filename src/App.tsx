@@ -2549,10 +2549,15 @@ export default function App() {
     hasSavedLocallyRef.current = true;
     const scopeId = activeUserScope.scopeId;
     const validatedType = updatedEvent.eventType || validateCurrentTemplateType(updatedEvent);
-    const rawBaseId = updatedEvent.templateId || stripScopedEventId(updatedEvent.id || DEFAULT_PRESET_EVENT_ID);
+    const strippedEventId = stripScopedEventId(updatedEvent.id || DEFAULT_PRESET_EVENT_ID);
+    const matchedPreset =
+      (strippedEventId ? findTemplatePreset(strippedEventId) : undefined) ||
+      (updatedEvent.templateId ? findTemplatePreset(stripScopedEventId(updatedEvent.templateId)) : undefined);
+    const canonicalSampleId = matchedPreset?.sampleEvent?.id || strippedEventId;
+    const rawBaseId = updatedEvent.templateId || matchedPreset?.id || strippedEventId;
     const userEventId = activeUserScope.isAuthenticated
-      ? getScopedEventId(updatedEvent.id || rawBaseId, scopeId)
-      : (updatedEvent.id || DEFAULT_PRESET_EVENT_ID);
+      ? getScopedEventId(canonicalSampleId, scopeId)
+      : (updatedEvent.id || canonicalSampleId || DEFAULT_PRESET_EVENT_ID);
     const nextSaveMs = Math.max(
       Date.now(),
       lastSavedAtRef.current + 1,
@@ -2596,6 +2601,7 @@ export default function App() {
             const activeKeys = new Set([
               getUserStorageKey('wedding_custom_event_data', scopeId),
               targetEvt.id ? getUserStorageKey(`wedding_template_saved_${targetEvt.id}`, scopeId) : '',
+              getUserStorageKey(`wedding_template_saved_${canonicalSampleId}`, scopeId),
               getUserStorageKey(`wedding_template_saved_${rawBaseId}`, scopeId),
             ]);
             for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -2626,6 +2632,9 @@ export default function App() {
           localStorage.setItem(getUserStorageKey('wedding_last_active_template_id', scopeId), targetEvt.id);
         } catch {}
       }
+      if (canonicalSampleId && canonicalSampleId !== targetEvt.id) {
+        setItemResilient(getUserStorageKey(`wedding_template_saved_${canonicalSampleId}`, scopeId), serializedEvent);
+      }
       if (targetEvt.templateId) {
         try {
           localStorage.setItem(getUserStorageKey('wedding_last_active_preset_id', scopeId), targetEvt.templateId);
@@ -2637,10 +2646,15 @@ export default function App() {
           localStorage.setItem(getUserStorageKey('wedding_last_template_type', scopeId), validatedType);
         } catch {}
       }
-      if (targetEvt.id && rawBaseId !== targetEvt.id) {
+      if (targetEvt.id && rawBaseId !== targetEvt.id && rawBaseId !== canonicalSampleId) {
         setItemResilient(getUserStorageKey(`wedding_template_saved_${rawBaseId}`, scopeId), serializedEvent);
       }
-      if (targetEvt.templateId && targetEvt.templateId !== targetEvt.id && targetEvt.templateId !== rawBaseId) {
+      if (
+        targetEvt.templateId &&
+        targetEvt.templateId !== targetEvt.id &&
+        targetEvt.templateId !== rawBaseId &&
+        targetEvt.templateId !== canonicalSampleId
+      ) {
         setItemResilient(getUserStorageKey(`wedding_template_saved_${targetEvt.templateId}`, scopeId), serializedEvent);
       }
       if (targetEvt.config) {

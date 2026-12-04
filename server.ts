@@ -13,6 +13,7 @@ import {
   saveShortLinkToFirestoreRest,
   saveEventToFirestoreRest,
   normalizeCategoryString,
+  rehydrateEventPortraitFields,
   resolveCategoryFromHints,
   resolveEventCoverImage,
   toAbsoluteHttpUrl,
@@ -507,11 +508,13 @@ async function resolveTargetEvent(options: {
   eventType?: string | null;
   ownerId?: string | null;
   ownerEmail?: string | null;
+  tplHint?: string | null;
 }): Promise<any> {
   const eventId = (options.eventId || '').trim();
   const eventType = normalizeCategoryString(options.eventType);
   const ownerId = (options.ownerId || '').trim();
   const ownerEmail = (options.ownerEmail || '').trim();
+  const tplHint = (options.tplHint || '').trim();
   const dbId = resolveRecordDatabaseId({ ownerId, ownerEmail, eventId });
   const events = getSavedEvents();
 
@@ -523,6 +526,7 @@ async function resolveTargetEvent(options: {
       eventId,
       eventType,
       dbId,
+      tplHint,
     });
 
     if (!targetEvent) {
@@ -533,7 +537,7 @@ async function resolveTargetEvent(options: {
           ownedEvents[k] = evt;
         }
       }
-      targetEvent = findUserDbEvent(ownedEvents, { eventId, eventType, dbId });
+      targetEvent = findUserDbEvent(ownedEvents, { eventId, eventType, dbId, tplHint });
     }
 
     if (!targetEvent && eventId) {
@@ -546,12 +550,14 @@ async function resolveTargetEvent(options: {
       });
     }
 
-    if (eventId && !targetEvent) {
-      const idPreset = findTemplatePreset(stripScopedEventId(eventId));
+    if ((eventId || tplHint) && !targetEvent) {
+      const idPreset =
+        (eventId ? findTemplatePreset(stripScopedEventId(eventId)) : undefined) ||
+        (tplHint ? findTemplatePreset(stripScopedEventId(tplHint)) : undefined);
       if (idPreset?.sampleEvent?.id && stripScopedEventId(eventId) !== idPreset.sampleEvent.id) {
         const mappedEventId = `${dbId}__${idPreset.sampleEvent.id}`;
         targetEvent =
-          findUserDbEvent(userDbEvents, { eventId: mappedEventId, eventType, dbId }) ||
+          findUserDbEvent(userDbEvents, { eventId: mappedEventId, eventType, dbId, tplHint }) ||
           (await fetchEventFromFirestoreRest({
             projectId: rawFirebaseConfig.projectId,
             databaseId: (rawFirebaseConfig as any).firestoreDatabaseId || '(default)',
@@ -570,12 +576,13 @@ async function resolveTargetEvent(options: {
         ? normalizeCategoryString(targetEvent.eventType || targetEvent.id || targetEvent.name)
         : null;
       if (!targetEvent || (loadedCat && loadedCat !== eventType)) {
-        const userCatMatch = findUserDbEvent(userDbEvents, { eventType, dbId });
+        const userCatMatch = findUserDbEvent(userDbEvents, { eventId, eventType, dbId, tplHint });
         if (userCatMatch) {
           targetEvent = userCatMatch;
         } else {
           const preset =
             (eventId ? findTemplatePreset(stripScopedEventId(eventId)) : undefined) ||
+            (tplHint ? findTemplatePreset(stripScopedEventId(tplHint)) : undefined) ||
             findTemplatePreset(eventType);
           if (preset?.sampleEvent?.id && rawFirebaseConfig.projectId) {
             const scopedCatId = `${dbId}__${preset.sampleEvent.id}`;
@@ -592,8 +599,10 @@ async function resolveTargetEvent(options: {
       }
     }
 
-    if (!targetEvent && eventId) {
-      const preset = findTemplatePreset(stripScopedEventId(eventId));
+    if (!targetEvent && (eventId || tplHint)) {
+      const preset =
+        (eventId ? findTemplatePreset(stripScopedEventId(eventId)) : undefined) ||
+        (tplHint ? findTemplatePreset(stripScopedEventId(tplHint)) : undefined);
       if (preset) targetEvent = preset.sampleEvent;
     }
 
@@ -601,7 +610,7 @@ async function resolveTargetEvent(options: {
       targetEvent = findTemplatePreset('wedding')?.sampleEvent;
     }
 
-    return targetEvent;
+    return rehydrateEventPortraitFields(targetEvent) || targetEvent;
   }
 
   // Public / unscoped lookup (never leak authenticated users' private events)
@@ -1350,6 +1359,7 @@ app.delete('/api/guests', (req, res) => {
 app.get('/api/event', async (req, res) => {
   const eventId = (req.query.id as string | undefined)?.trim();
   const eventType = (req.query.type as string | undefined)?.trim();
+  const tplHint = (req.query.tpl as string | undefined)?.trim();
   const ownerId = (req.query.ownerId as string | undefined)?.trim();
   const ownerEmail = (req.query.ownerEmail as string | undefined)?.trim();
   const forceRefresh = Boolean(req.query._t);
@@ -1358,7 +1368,7 @@ app.get('/api/event', async (req, res) => {
 
   if (dbId && dbId !== GUEST_PUBLIC_SCOPE) {
     const userDbEvents = readUserDbJson<Record<string, any>>(dbId, 'events.json', {});
-    let found = findUserDbEvent(userDbEvents, { eventId, eventType, dbId });
+    let found = findUserDbEvent(userDbEvents, { eventId, eventType, dbId, tplHint });
 
     // One-time legacy migration lookup ONLY for records explicitly owned by this dbId
     if (!found) {
@@ -1373,13 +1383,14 @@ app.get('/api/event', async (req, res) => {
           legacyOwned[k] = evt;
         }
       }
-      found = findUserDbEvent(legacyOwned, { eventId, eventType, dbId });
+      found = findUserDbEvent(legacyOwned, { eventId, eventType, dbId, tplHint });
     }
 
-    if ((!found || forceRefresh) && rawFirebaseConfig.projectId && (eventId || eventType)) {
+    if ((!found || forceRefresh) && rawFirebaseConfig.projectId && (eventId || eventType || tplHint)) {
       try {
         const preset =
           (eventId ? findTemplatePreset(stripScopedEventId(eventId)) : undefined) ||
+          (tplHint ? findTemplatePreset(stripScopedEventId(tplHint)) : undefined) ||
           (eventType ? findTemplatePreset(eventType) : undefined);
         const targetScopedId = eventId
           ? getScopedEventId(eventId, dbId)
@@ -1387,7 +1398,7 @@ app.get('/api/event', async (req, res) => {
           ? getScopedEventId(preset.sampleEvent.id, dbId)
           : '';
         if (targetScopedId) {
-          const remoteFsDoc = await fetchEventFromFirestoreRest({
+          const remoteFsDocRaw = await fetchEventFromFirestoreRest({
             projectId: rawFirebaseConfig.projectId,
             databaseId: (rawFirebaseConfig as any).firestoreDatabaseId || '(default)',
             apiKey: rawFirebaseConfig.apiKey,
@@ -1396,15 +1407,13 @@ app.get('/api/event', async (req, res) => {
             ownerEmail,
             timeoutMs: 1100,
           });
+          const remoteFsDoc = rehydrateEventPortraitFields(remoteFsDocRaw) || remoteFsDocRaw;
           if (remoteFsDoc && (!remoteFsDoc.ownerId || remoteFsDoc.ownerId === dbId)) {
             const foundTs = found?.updatedAt ? new Date(found.updatedAt).getTime() : 0;
             const remoteTs = remoteFsDoc.updatedAt ? new Date(remoteFsDoc.updatedAt).getTime() : 0;
             if (!found || remoteTs > foundTs) {
               found = remoteFsDoc;
               userDbEvents[targetScopedId] = remoteFsDoc;
-              if (remoteFsDoc.eventType) {
-                userDbEvents[`user_${dbId}_type_${remoteFsDoc.eventType}`] = remoteFsDoc;
-              }
               writeUserDbJson(dbId, 'events.json', userDbEvents);
             }
           }
@@ -1415,9 +1424,10 @@ app.get('/api/event', async (req, res) => {
     }
 
     if (found) {
+      const hydratedFound = rehydrateEventPortraitFields(found) || found;
       return res.json({
         success: true,
-        event: found,
+        event: hydratedFound,
         source: 'server',
         ownerId: dbId,
         ...(eventId ? { requestedId: eventId } : {}),
@@ -1425,9 +1435,10 @@ app.get('/api/event', async (req, res) => {
       });
     }
 
-    if (eventId || eventType) {
+    if (eventId || eventType || tplHint) {
       const preset =
         (eventId ? findTemplatePreset(stripScopedEventId(eventId)) : undefined) ||
+        (tplHint ? findTemplatePreset(stripScopedEventId(tplHint)) : undefined) ||
         (eventType ? findTemplatePreset(eventType) : undefined);
       if (preset) {
         return res.json({
@@ -1816,7 +1827,7 @@ app.post('/api/event', (req, res) => {
   const dbId = resolveRecordDatabaseId({ ownerId, ownerEmail: rawBody.ownerEmail, eventId });
   const nowIso = rawBody.updatedAt || new Date().toISOString();
 
-  const eventData =
+  const rawEventData =
     dbId && dbId !== GUEST_PUBLIC_SCOPE
       ? {
           ...rawBody,
@@ -1829,6 +1840,7 @@ app.post('/api/event', (req, res) => {
           id: eventId,
           updatedAt: nowIso,
         };
+  let eventData = rehydrateEventPortraitFields(rawEventData) || rawEventData;
 
   if (dbId && dbId !== GUEST_PUBLIC_SCOPE) {
     if (!userDbFileExists(dbId, 'profile.json')) {
@@ -1838,12 +1850,24 @@ app.post('/api/event', (req, res) => {
       });
     }
     const userDbEvents = readUserDbJson<Record<string, any>>(dbId, 'events.json', {});
-    userDbEvents[eventId] = eventData;
-    if (eventType) {
-      userDbEvents[`user_${dbId}_type_${eventType}`] = eventData;
+    const existingRecord = userDbEvents[eventId];
+    const existingMs = existingRecord?.updatedAt ? Date.parse(existingRecord.updatedAt) || 0 : 0;
+    const incomingMs = Date.parse(nowIso) || 0;
+    if (existingRecord && existingMs > 0 && incomingMs > 0 && incomingMs < existingMs) {
+      // Preserve newer record if an older cached snapshot arrived out of order
+      eventData = rehydrateEventPortraitFields(existingRecord) || existingRecord;
+    } else {
+      userDbEvents[eventId] = eventData;
+      if (eventType) {
+        const prevTypeRec = userDbEvents[`user_${dbId}_type_${eventType}`];
+        const prevTypeMs = prevTypeRec?.updatedAt ? Date.parse(prevTypeRec.updatedAt) || 0 : 0;
+        if (!prevTypeRec || incomingMs >= prevTypeMs) {
+          userDbEvents[`user_${dbId}_type_${eventType}`] = eventData;
+        }
+      }
+      userDbEvents[`user_${dbId}_default`] = eventData;
+      writeUserDbJson(dbId, 'events.json', userDbEvents, true);
     }
-    userDbEvents[`user_${dbId}_default`] = eventData;
-    writeUserDbJson(dbId, 'events.json', userDbEvents, true);
 
     // Lightweight profile metadata & eventCount update without re-reading unrelated files
     const existingProfile = readUserDbJson<Partial<UserDatabaseRecord>>(dbId, 'profile.json', {});
@@ -2059,6 +2083,7 @@ app.get('/api/og-image', async (req, res) => {
       eventId: eventId || undefined,
       eventType: rawType || undefined,
       ownerId: ownerId || undefined,
+      tplHint: tplHint || undefined,
     });
     if (!targetEvent && tplHint) {
       const tplPreset = findTemplatePreset(stripScopedEventId(tplHint));
@@ -2101,7 +2126,30 @@ app.get('/api/og-image', async (req, res) => {
     }
 
     const origin = getRequestPublicOrigin(req);
-    return res.redirect(302, toAbsoluteHttpUrl(cover, origin));
+    const absoluteUrl = toAbsoluteHttpUrl(cover, origin);
+    if (absoluteUrl.startsWith('http://') || absoluteUrl.startsWith('https://')) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const upstreamRes = await fetch(absoluteUrl, { signal: controller.signal });
+        clearTimeout(timer);
+        if (upstreamRes.ok) {
+          const contentType = upstreamRes.headers.get('content-type') || 'image/jpeg';
+          const arrayBuffer = await upstreamRes.arrayBuffer();
+          const buffer = Buffer.from(arrayBuffer);
+          if (buffer.length > 0) {
+            res.setHeader('Content-Type', contentType);
+            res.setHeader('Content-Length', String(buffer.length));
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+            return res.status(200).send(buffer);
+          }
+        }
+      } catch {
+        // Fallback to redirect if upstream fetch fails
+      }
+    }
+    return res.redirect(302, absoluteUrl);
   } catch (err) {
     console.error('[Server OG Image Error]:', err);
     return res.redirect(302, '/assets/images/white_arch_columns_wedding_cover_1790394461049.jpg');
@@ -2547,18 +2595,30 @@ app.post('/api/shorten', async (req, res) => {
 });
 
 async function startServer() {
-  // In development, mount Vite custom SSR transform middleware
+  // In development, mount Vite custom SSR transform middleware asynchronously so port 3000 binds immediately
   if (!isProduction) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: false,
-        ws: false,
-      },
-      appType: 'custom',
+    const vitePromise = import('vite').then(({ createServer: createViteServer }) =>
+      createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: false,
+          ws: false,
+        },
+        appType: 'custom',
+      })
+    );
+
+    app.use(async (req, res, next) => {
+      if (req.originalUrl.startsWith('/api')) {
+        return next();
+      }
+      try {
+        const vite = await vitePromise;
+        return vite.middlewares(req, res, next);
+      } catch (e) {
+        return next(e);
+      }
     });
-    app.use(vite.middlewares);
 
     app.use('*', async (req, res, next) => {
       // Ignore API routes
@@ -2566,6 +2626,7 @@ async function startServer() {
         return next();
       }
       try {
+        const vite = await vitePromise;
         const indexHtmlPath = path.resolve(process.cwd(), 'index.html');
         let template = fs.readFileSync(indexHtmlPath, 'utf-8');
         template = await vite.transformIndexHtml(req.originalUrl, template);
@@ -2594,7 +2655,10 @@ async function startServer() {
           'Content-Language': pageLang === 'en' ? 'en' : 'km',
         }).end(html);
       } catch (e: any) {
-        vite.ssrFixStacktrace(e);
+        try {
+          const vite = await vitePromise;
+          vite.ssrFixStacktrace(e);
+        } catch {}
         next(e);
       }
     });

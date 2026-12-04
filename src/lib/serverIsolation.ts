@@ -10,6 +10,34 @@ export interface ServerEventLookupOptions {
   eventId?: string | null;
   eventType?: string | null;
   dbId?: string | null;
+  tplHint?: string | null;
+}
+
+export function isModernWeddingVariantHint(hint?: string | null): boolean {
+  if (!hint || typeof hint !== 'string') return false;
+  const lower = hint.trim().toLowerCase();
+  return lower.includes('modern') || lower.includes('mw001') || hint.includes('សម័យ');
+}
+
+export function isTraditionalWeddingVariantHint(hint?: string | null): boolean {
+  if (!hint || typeof hint !== 'string') return false;
+  const lower = hint.trim().toLowerCase();
+  if (isModernWeddingVariantHint(hint)) return false;
+  return (
+    lower.includes('cmgrawhnk') ||
+    lower === 'preset-wedding' ||
+    lower.endsWith('__preset-wedding') ||
+    hint.includes('ប្រពៃណី')
+  );
+}
+
+export function isModernWeddingEventRecord(evt: any): boolean {
+  if (!evt || typeof evt !== 'object') return false;
+  return (
+    isModernWeddingVariantHint(evt.id) ||
+    isModernWeddingVariantHint(evt.templateId) ||
+    isModernWeddingVariantHint(evt.name)
+  );
 }
 
 /**
@@ -25,15 +53,30 @@ export function findUserDbEvent(
   const eventId = (options.eventId || '').trim();
   const eventType = (options.eventType || '').trim().toLowerCase();
   const dbId = (options.dbId || '').trim();
+  const tplHint = (options.tplHint || '').trim();
   const candidates: any[] = [];
 
+  const expectsModernWedding =
+    isModernWeddingVariantHint(eventId) || isModernWeddingVariantHint(tplHint);
+  const expectsTraditionalWedding =
+    !expectsModernWedding &&
+    (isTraditionalWeddingVariantHint(eventId) || isTraditionalWeddingVariantHint(tplHint));
+
+  const matchesWeddingVariant = (val: any): boolean => {
+    if (!val || typeof val !== 'object') return false;
+    const isRecordModern = isModernWeddingEventRecord(val);
+    if (expectsModernWedding && !isRecordModern) return false;
+    if (expectsTraditionalWedding && isRecordModern) return false;
+    return true;
+  };
+
   if (eventId) {
-    if (userDbEvents[eventId]) {
+    if (userDbEvents[eventId] && matchesWeddingVariant(userDbEvents[eventId])) {
       candidates.push(userDbEvents[eventId]);
     }
     if (dbId && dbId !== GUEST_PUBLIC_SCOPE) {
       const scopedId = getScopedEventId(eventId, dbId);
-      if (userDbEvents[scopedId]) {
+      if (userDbEvents[scopedId] && matchesWeddingVariant(userDbEvents[scopedId])) {
         candidates.push(userDbEvents[scopedId]);
       }
     }
@@ -42,6 +85,7 @@ export function findUserDbEvent(
     for (const [key, val] of Object.entries(userDbEvents)) {
       if (!val || typeof val !== 'object') continue;
       if (key.startsWith('type_') || key.startsWith('user_')) continue;
+      if (!matchesWeddingVariant(val)) continue;
       const valId = String(val.id || key);
       const valStripped = stripScopedEventId(valId);
       if (
@@ -66,15 +110,22 @@ export function findUserDbEvent(
     !strippedRequestedLower ||
     ['wedding', 'engagement', 'housewarming', 'birthday', 'anniversary'].includes(strippedRequestedLower);
 
-  if (eventType && isGenericCategoryId) {
-    if (dbId && userDbEvents[`user_${dbId}_type_${eventType}`]) {
+  if (eventType && (isGenericCategoryId || expectsModernWedding || expectsTraditionalWedding)) {
+    if (
+      dbId &&
+      userDbEvents[`user_${dbId}_type_${eventType}`] &&
+      matchesWeddingVariant(userDbEvents[`user_${dbId}_type_${eventType}`]) &&
+      isGenericCategoryId
+    ) {
       candidates.push(userDbEvents[`user_${dbId}_type_${eventType}`]);
     }
     for (const [key, val] of Object.entries(userDbEvents)) {
       if (!val || typeof val !== 'object') continue;
       if (key.startsWith('type_') || key.startsWith('user_')) continue;
-      if (String(val.eventType || '').toLowerCase() === eventType) {
-        candidates.push(val);
+      if (String(val.eventType || '').toLowerCase() === eventType && matchesWeddingVariant(val)) {
+        if (isGenericCategoryId || expectsModernWedding || expectsTraditionalWedding) {
+          candidates.push(val);
+        }
       }
     }
     if (candidates.length > 0) {

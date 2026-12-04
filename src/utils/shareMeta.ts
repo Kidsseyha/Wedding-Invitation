@@ -110,7 +110,37 @@ export function isModernWeddingEvent(event: any): boolean {
   const tpl = String(event.templateId || '').toLowerCase();
   const name = String(event.name || '');
   const nameLower = name.toLowerCase();
-  return id.includes('modern') || tpl.includes('modern') || nameLower.includes('modern') || name.includes('សម័យ');
+  return (
+    id.includes('modern') ||
+    id.includes('mw001') ||
+    tpl.includes('modern') ||
+    tpl.includes('mw001') ||
+    nameLower.includes('modern') ||
+    name.includes('សម័យ')
+  );
+}
+
+/**
+ * Detects known contaminated base64 cover images on Modern Wedding records:
+ * 1) 207,551-byte Traditional Khmer Wedding photo bled from `user_*_type_wedding`
+ * 2) 22,519-byte generic floral card background bled onto modern-wedding-mw001
+ */
+export function isContaminatedModernWeddingImage(url?: string | null, isModern: boolean = false): boolean {
+  if (!isModern || !url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (
+    trimmed.length === 207551 &&
+    trimmed.startsWith('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/4QBiRXhpZ')
+  ) {
+    return true;
+  }
+  if (
+    trimmed.length === 22519 &&
+    trimmed.startsWith('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQ')
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function resolveEventCoverImage(event: any, category: InvitationCategory, fallbackCover?: string): string {
@@ -129,6 +159,7 @@ export function resolveEventCoverImage(event: any, category: InvitationCategory,
     if (isInvalidCoverValue(candidate)) continue;
     const trimmed = String(candidate).trim();
     if ((category !== 'wedding' || isModern) && isWeddingDefaultCoverUrl(trimmed)) continue;
+    if (isContaminatedModernWeddingImage(trimmed, isModern)) continue;
     return trimmed;
   }
   return getCategoryCoverImage(isModern ? 'preset-modern-wedding' : category);
@@ -140,18 +171,35 @@ export function resolveEventCoverImage(event: any, category: InvitationCategory,
  */
 export function rehydrateEventPortraitFields<T extends Record<string, any>>(event: T | null | undefined): T | null {
   if (!event || typeof event !== 'object') return event ?? null;
-  const primaryCandidate = !isInvalidCoverValue(event.image)
-    ? String(event.image).trim()
-    : !isInvalidCoverValue(event.config?.image)
-    ? String(event.config.image).trim()
-    : !isInvalidCoverValue(event.cover_image)
-    ? String(event.cover_image).trim()
-    : '';
+  const isModern = isModernWeddingEvent(event);
+  const rawCandidates = [event.image, event.config?.image, event.cover_image];
+  let primaryCandidate = '';
+  let hadContaminatedModern = false;
+  for (const c of rawCandidates) {
+    if (isInvalidCoverValue(c)) continue;
+    const trimmed = String(c).trim();
+    if (isContaminatedModernWeddingImage(trimmed, isModern)) {
+      hadContaminatedModern = true;
+      continue;
+    }
+    primaryCandidate = trimmed;
+    break;
+  }
+
+  if (!primaryCandidate && hadContaminatedModern && isModern) {
+    primaryCandidate = getCategoryCoverImage('preset-modern-wedding');
+  }
+
   if (!primaryCandidate) return event;
 
-  const needsCoverSync = isInvalidCoverValue(event.cover_image);
-  const needsImageSync = isInvalidCoverValue(event.image);
-  const needsConfigSync = event.config && typeof event.config === 'object' && isInvalidCoverValue(event.config.image);
+  const needsCoverSync =
+    isInvalidCoverValue(event.cover_image) || isContaminatedModernWeddingImage(event.cover_image, isModern);
+  const needsImageSync =
+    isInvalidCoverValue(event.image) || isContaminatedModernWeddingImage(event.image, isModern);
+  const needsConfigSync =
+    event.config &&
+    typeof event.config === 'object' &&
+    (isInvalidCoverValue(event.config.image) || isContaminatedModernWeddingImage(event.config.image, isModern));
 
   if (!needsCoverSync && !needsImageSync && !needsConfigSync) {
     return event;
@@ -625,9 +673,15 @@ export function buildInvitationMeta(params: {
   // pull information from that specific preset or category template, without clobbering a custom event solely on title keywords.
   let effectiveEvent = event;
   const strippedEventId = eventId ? stripScopedEventId(eventId) : '';
+  const strippedLower = strippedEventId.toLowerCase();
+  const isModernRequested =
+    isModernWeddingEvent(effectiveEvent) ||
+    strippedLower.includes('modern') ||
+    strippedLower.includes('mw001');
   if (!effectiveEvent || (explicitCategory && explicitEventCategory && explicitCategory !== explicitEventCategory)) {
     const preset =
       (strippedEventId ? findTemplatePreset(strippedEventId) : undefined) ||
+      (category === 'wedding' && isModernRequested ? findTemplatePreset('preset-modern-wedding') : undefined) ||
       EVENT_PRESETS.find((p) => p.type === category) ||
       findTemplatePreset(queryType || strippedEventId || category);
     if (preset) {
@@ -711,7 +765,8 @@ export function buildInvitationMeta(params: {
   const isModern =
     category === 'wedding' &&
     (isModernWeddingEvent(effectiveEvent) ||
-      String(strippedEventId || '').toLowerCase().includes('modern'));
+      strippedLower.includes('modern') ||
+      strippedLower.includes('mw001'));
 
   const candidateImages = [
     effectiveEvent?.image,
@@ -732,6 +787,7 @@ export function buildInvitationMeta(params: {
     if (isInvalidCoverValue(candidate)) continue;
     const trimmed = String(candidate).trim();
     if ((category !== 'wedding' || isModern) && isWeddingDefaultCoverUrl(trimmed)) continue;
+    if (isContaminatedModernWeddingImage(trimmed, isModern)) continue;
     if (trimmed.startsWith('data:image/')) {
       if (cleanOrigin && resolvedEventId) {
         const qs = new URLSearchParams();

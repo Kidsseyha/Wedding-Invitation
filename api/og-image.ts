@@ -168,7 +168,59 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       }
     }
 
+    if (cover.startsWith('/')) {
+      const cleanRel = cover.split('?')[0].replace(/^\/+/, '');
+      const publicCandidate = path.resolve(process.cwd(), 'public', cleanRel);
+      const distCandidate = path.resolve(process.cwd(), 'dist', cleanRel);
+      const localFile =
+        publicCandidate.startsWith(path.resolve(process.cwd(), 'public') + path.sep) && fs.existsSync(publicCandidate)
+          ? publicCandidate
+          : distCandidate.startsWith(path.resolve(process.cwd(), 'dist') + path.sep) && fs.existsSync(distCandidate)
+          ? distCandidate
+          : '';
+      if (localFile) {
+        const ext = path.extname(localFile).toLowerCase();
+        const mimeType =
+          ext === '.png'
+            ? 'image/png'
+            : ext === '.webp'
+            ? 'image/webp'
+            : ext === '.gif'
+            ? 'image/gif'
+            : 'image/jpeg';
+        const buffer = fs.readFileSync(localFile);
+        res.setHeader('Content-Type', mimeType);
+        res.setHeader('Content-Length', String(buffer.length));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+        return res.status(200).send(buffer);
+      }
+    }
+
     const absoluteUrl = toAbsoluteHttpUrl(cover, origin);
+    if (absoluteUrl.startsWith('http://') || absoluteUrl.startsWith('https://')) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const upstreamRes = await fetch(absoluteUrl, { signal: controller.signal });
+        clearTimeout(timer);
+        if (upstreamRes.ok) {
+          const contentType = upstreamRes.headers.get('content-type') || 'image/jpeg';
+          const arrayBuffer = await upstreamRes.arrayBuffer();
+          const buffer = Buffer.from(arrayBuffer);
+          if (buffer.length > 0) {
+            res.setHeader('Content-Type', contentType);
+            res.setHeader('Content-Length', String(buffer.length));
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+            return res.status(200).send(buffer);
+          }
+        }
+      } catch {
+        // Fallback to redirect if upstream fetch fails
+      }
+    }
+
     if (res.redirect) {
       return res.redirect(302, absoluteUrl);
     }

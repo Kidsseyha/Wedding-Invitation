@@ -32,7 +32,7 @@ import {
   isGlobalSharedPresetId,
   stripScopedEventId,
 } from './userScope';
-import { findTemplatePreset } from '../data/eventTemplates';
+import { EVENT_PRESETS, findTemplatePreset } from '../data/eventTemplates';
 import { getEmailDatabaseId, resolveRecordDatabaseId, type UserDatabaseRecord } from './userDatabase';
 import { compressBase64String } from '../utils/imageCompressor';
 import {
@@ -1262,15 +1262,53 @@ export async function fetchUserTemplatesFromFirebase(
       ).then((r) => r.value)
     : Promise.resolve([]);
 
-  const [restList, subList, topList] = await Promise.all([restPromise, subFsPromise, topFsPromise]);
+  const directPresetDocsPromise: Promise<WeddingEvent[]> =
+    targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE && firebaseConfig.projectId
+      ? Promise.all(
+          EVENT_PRESETS.map(async (preset) => {
+            const sampleId = preset.sampleEvent?.id;
+            if (!sampleId) return null;
+            const scopedId = `${targetDbId}__${sampleId}`;
+            try {
+              const docEvt = await fetchEventFromFirestoreRest({
+                projectId: firebaseConfig.projectId,
+                databaseId: (firebaseConfig as any).firestoreDatabaseId || '(default)',
+                apiKey: firebaseConfig.apiKey,
+                eventId: scopedId,
+                ownerId: targetDbId,
+                timeoutMs: Math.min(fsTemplateTimeoutMs, 2600),
+              });
+              if (docEvt && (!docEvt.ownerId || docEvt.ownerId === targetDbId || docEvt.ownerId === ownerId)) {
+                const hydrated = rehydrateEventPortraitFields(docEvt as WeddingEvent);
+                return hydrated ? { ...hydrated, id: hydrated.id || scopedId } : null;
+              }
+            } catch {
+              // ignore individual doc fetch error
+            }
+            return null;
+          })
+        ).then((items) => items.filter((item): item is WeddingEvent => Boolean(item)))
+      : Promise.resolve([]);
 
-  for (const evt of [...topList, ...subList, ...restList]) {
-    const prev = results.get(evt.id);
+  const [restList, subList, topList, directList] = await Promise.all([
+    restPromise,
+    subFsPromise,
+    topFsPromise,
+    directPresetDocsPromise,
+  ]);
+
+  for (const rawEvt of [...directList, ...topList, ...subList, ...restList]) {
+    const evt = rehydrateEventPortraitFields(rawEvt) || rawEvt;
+    if (!evt || !evt.id) continue;
+    const canonicalId =
+      targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE ? getScopedEventId(evt.id, targetDbId) : evt.id;
+    const normalizedEvt = { ...evt, id: canonicalId };
+    const prev = results.get(canonicalId);
     if (!prev) {
-      results.set(evt.id, evt);
+      results.set(canonicalId, normalizedEvt);
     } else {
-      const picked = pickNewestDatabaseEvent<WeddingEvent>([prev, evt]);
-      if (picked) results.set(evt.id, picked);
+      const picked = pickNewestDatabaseEvent<WeddingEvent>([prev, normalizedEvt]);
+      if (picked) results.set(canonicalId, picked);
     }
   }
 
