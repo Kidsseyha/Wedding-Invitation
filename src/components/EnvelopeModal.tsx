@@ -779,7 +779,7 @@ export default function EnvelopeModal({
                       width: '540px',
                       maxWidth: '100%',
                       aspectRatio: '4 / 5',
-                      minHeight: 'min(720px, 133.33vw)',
+                      minHeight: 'min(800px, 148.15vw)',
                     }
                   : undefined
               }
@@ -819,7 +819,7 @@ export default function EnvelopeModal({
                   isEngagement
                     ? {
                         aspectRatio: '4 / 5',
-                        minHeight: 'min(716px, calc(133.33vw - 4px))',
+                        minHeight: 'min(796px, calc(148.15vw - 4px))',
                       }
                     : undefined
                 }
