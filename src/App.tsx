@@ -2718,7 +2718,7 @@ export default function App() {
       const serverPromise = saveServerApi();
       const firestorePromise = saveEventReliable(preparedEvent, {
         skipRestApi: true,
-        writeTimeoutMs: 2200,
+        writeTimeoutMs: 2800,
       }).catch((err) => ({
         event: preparedEvent,
         serverOk: false,
@@ -2726,12 +2726,8 @@ export default function App() {
         error: err instanceof Error ? err.message : String(err),
       }));
 
-      // Always await serverPromise so the Express server database on disk is guaranteed updated before any reload
-      const serverResult = await serverPromise;
-      let firestoreResult: { firestoreOk: boolean; error?: string } | null = null;
-      if (!serverResult.ok || !serverResult.persisted) {
-        firestoreResult = await firestorePromise;
-      }
+      // Await both Express Server persistence and Firebase Firestore persistence in parallel
+      const [serverResult, firestoreResult] = await Promise.all([serverPromise, firestorePromise]);
 
       if (!serverResult?.persisted && !firestoreResult?.firestoreOk) {
         throw new Error(firestoreResult?.error || serverResult?.error || 'Failed to save to Database');

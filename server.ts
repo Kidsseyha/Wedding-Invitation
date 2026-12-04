@@ -1825,7 +1825,8 @@ app.post('/api/event', (req, res) => {
   const eventType = rawBody.eventType;
   const ownerId = typeof rawBody.ownerId === 'string' && rawBody.ownerId.trim() ? rawBody.ownerId.trim() : '';
   const dbId = resolveRecordDatabaseId({ ownerId, ownerEmail: rawBody.ownerEmail, eventId });
-  const nowIso = rawBody.updatedAt || new Date().toISOString();
+  const clientMs = rawBody.updatedAt ? Date.parse(rawBody.updatedAt) || 0 : 0;
+  let nowIso = new Date(Math.max(Date.now(), clientMs)).toISOString();
 
   const rawEventData =
     dbId && dbId !== GUEST_PUBLIC_SCOPE
@@ -1852,22 +1853,19 @@ app.post('/api/event', (req, res) => {
     const userDbEvents = readUserDbJson<Record<string, any>>(dbId, 'events.json', {});
     const existingRecord = userDbEvents[eventId];
     const existingMs = existingRecord?.updatedAt ? Date.parse(existingRecord.updatedAt) || 0 : 0;
-    const incomingMs = Date.parse(nowIso) || 0;
-    if (existingRecord && existingMs > 0 && incomingMs > 0 && incomingMs < existingMs) {
-      // Preserve newer record if an older cached snapshot arrived out of order
-      eventData = rehydrateEventPortraitFields(existingRecord) || existingRecord;
-    } else {
-      userDbEvents[eventId] = eventData;
-      if (eventType) {
-        const prevTypeRec = userDbEvents[`user_${dbId}_type_${eventType}`];
-        const prevTypeMs = prevTypeRec?.updatedAt ? Date.parse(prevTypeRec.updatedAt) || 0 : 0;
-        if (!prevTypeRec || incomingMs >= prevTypeMs) {
-          userDbEvents[`user_${dbId}_type_${eventType}`] = eventData;
-        }
-      }
-      userDbEvents[`user_${dbId}_default`] = eventData;
-      writeUserDbJson(dbId, 'events.json', userDbEvents, true);
+    const safeMs = Math.max(Date.now(), clientMs, existingMs + 1);
+    nowIso = new Date(safeMs).toISOString();
+    eventData = {
+      ...eventData,
+      updatedAt: nowIso,
+    };
+
+    userDbEvents[eventId] = eventData;
+    if (eventType) {
+      userDbEvents[`user_${dbId}_type_${eventType}`] = eventData;
     }
+    userDbEvents[`user_${dbId}_default`] = eventData;
+    writeUserDbJson(dbId, 'events.json', userDbEvents, true);
 
     // Lightweight profile metadata & eventCount update without re-reading unrelated files
     const existingProfile = readUserDbJson<Partial<UserDatabaseRecord>>(dbId, 'profile.json', {});

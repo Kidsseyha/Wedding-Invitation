@@ -403,21 +403,48 @@ export default function EventEditorModal({
     prevInitialTabRef.current = initialTab;
   }, [isOpen, initialTab, activeTabStorageKey]);
 
-  // Synchronize event changes into formData without ever disrupting the current active tab or overwriting fresher local uploads
+  const latestFormDataRef = useRef(formData);
+  const latestConfigRef = useRef(formData.config);
+  const hasUnsavedChangesRef = useRef(false);
+  const wasOpenRef = useRef(false);
+  const lastSyncedEventIdRef = useRef(event.id);
+  const sliderSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sliderSaveWaitersRef = useRef<Array<() => void>>([]);
+
+  const getNextTimestampIso = () => {
+    const currentMs = getEventTimestampMs(latestFormDataRef.current);
+    const propMs = getEventTimestampMs(event);
+    return new Date(Math.max(Date.now(), currentMs + 1, propMs + 1)).toISOString();
+  };
+
+  // Synchronize external event changes into formData only on modal open, template switch, or when no local edits are pending
   useEffect(() => {
-    if (isOpen) {
-      const incomingMs = getEventTimestampMs(event);
-      const localMs = getEventTimestampMs(latestFormDataRef.current);
-      if (incomingMs > 0 && localMs > incomingMs && event.id === latestFormDataRef.current.id) {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    const justOpened = !wasOpenRef.current;
+    wasOpenRef.current = true;
+    const idChanged = event.id !== lastSyncedEventIdRef.current;
+    const incomingMs = getEventTimestampMs(event);
+    const localMs = getEventTimestampMs(latestFormDataRef.current);
+
+    if (!justOpened && !idChanged) {
+      if (hasUnsavedChangesRef.current || sliderSaveTimerRef.current) {
         return;
       }
-      latestFormDataRef.current = event;
-      latestConfigRef.current = event.config;
-      setFormData(event);
+      if (incomingMs > 0 && localMs >= incomingMs) {
+        return;
+      }
     }
+
+    lastSyncedEventIdRef.current = event.id;
+    latestFormDataRef.current = event;
+    latestConfigRef.current = event.config;
+    setFormData(event);
   }, [event, isOpen]);
 
-  // When modal opens, check database for any fresher saved record and load it into the editor
+  // When modal opens, check database for any fresher saved record and load it into the editor if user hasn't started editing
   const hasCheckedDbOnOpenRef = useRef(false);
   useEffect(() => {
     if (!isOpen) {
@@ -436,7 +463,7 @@ export default function EventEditorModal({
           includeServerApi: true,
           templateType: event.eventType || undefined,
         });
-        if (cancelled || !dbEvent) return;
+        if (cancelled || !dbEvent || hasUnsavedChangesRef.current || sliderSaveTimerRef.current) return;
         const dbMs = getEventTimestampMs(dbEvent);
         const propMs = getEventTimestampMs(event);
         const currentLocalMs = getEventTimestampMs(latestFormDataRef.current);
@@ -529,8 +556,100 @@ export default function EventEditorModal({
     }
   }, [currentCategory, galleryPhotos.length]);
 
+  const resolvePendingSliderWaiters = () => {
+    const waiters = sliderSaveWaitersRef.current.splice(0, sliderSaveWaitersRef.current.length);
+    for (const resolve of waiters) {
+      resolve();
+    }
+  };
+
+  const clearPendingSliderTimer = () => {
+    if (sliderSaveTimerRef.current) {
+      clearTimeout(sliderSaveTimerRef.current);
+      sliderSaveTimerRef.current = null;
+    }
+  };
+
+  const flushPendingSliderSave = async () => {
+    const hadPending = Boolean(sliderSaveTimerRef.current) || hasUnsavedChangesRef.current;
+    clearPendingSliderTimer();
+    if (!hadPending) {
+      resolvePendingSliderWaiters();
+      return;
+    }
+    const snapshotToSave = latestFormDataRef.current;
+    try {
+      await onSave(snapshotToSave, false);
+      if (latestFormDataRef.current.updatedAt === snapshotToSave.updatedAt) {
+        hasUnsavedChangesRef.current = false;
+      }
+    } finally {
+      resolvePendingSliderWaiters();
+    }
+  };
+
+  const scheduleDebouncedSliderSave = () => {
+    clearPendingSliderTimer();
+    return new Promise<void>((resolve) => {
+      sliderSaveWaitersRef.current.push(resolve);
+      sliderSaveTimerRef.current = setTimeout(async () => {
+        sliderSaveTimerRef.current = null;
+        const snapshotToSave = latestFormDataRef.current;
+        try {
+          await onSave(snapshotToSave, false);
+          if (latestFormDataRef.current.updatedAt === snapshotToSave.updatedAt) {
+            hasUnsavedChangesRef.current = false;
+          }
+        } finally {
+          resolvePendingSliderWaiters();
+        }
+      }, 220);
+    });
+  };
+
+  const commitLocalEventUpdate = (
+    updater: (prev: WeddingEvent) => WeddingEvent,
+    saveMode: 'debounced' | 'immediate' | 'none' = 'debounced'
+  ): WeddingEvent => {
+    const updatedTimestamp = getNextTimestampIso();
+    const base = {
+      ...latestFormDataRef.current,
+      config: latestConfigRef.current,
+    };
+    const nextRaw = updater(base);
+    const nextEvent: WeddingEvent = {
+      ...nextRaw,
+      id: getScopedEventId(nextRaw.id || 'cmgrawhnk0003le0434762j7n', effectiveScope),
+      ...(effectiveScope !== 'guest_public' ? { ownerId: nextRaw.ownerId || effectiveScope } : {}),
+      updatedAt: updatedTimestamp,
+    };
+    latestFormDataRef.current = nextEvent;
+    latestConfigRef.current = nextEvent.config;
+    hasUnsavedChangesRef.current = true;
+    onDraftChange?.(nextEvent);
+    setFormData(nextEvent);
+
+    if (saveMode === 'immediate') {
+      clearPendingSliderTimer();
+      void (async () => {
+        try {
+          await onSave(nextEvent, false);
+          if (latestFormDataRef.current.updatedAt === nextEvent.updatedAt) {
+            hasUnsavedChangesRef.current = false;
+          }
+        } finally {
+          resolvePendingSliderWaiters();
+        }
+      })();
+    } else if (saveMode === 'debounced') {
+      void scheduleDebouncedSliderSave();
+    }
+
+    return nextEvent;
+  };
+
   const handleUpdateField = <K extends keyof WeddingEvent>(key: K, value: WeddingEvent[K]) => {
-    setFormData(prev => {
+    commitLocalEventUpdate(prev => {
       const updated = { ...prev, [key]: value };
       if (key === 'groom' && typeof value === 'string') {
         updated.config = {
@@ -570,57 +689,7 @@ export default function EventEditorModal({
         };
       }
       return updated;
-    });
-  };
-
-  const latestFormDataRef = useRef(formData);
-  latestFormDataRef.current = formData;
-  const latestConfigRef = useRef(formData.config);
-  latestConfigRef.current = formData.config;
-  const sliderSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sliderSaveWaitersRef = useRef<Array<() => void>>([]);
-
-  const resolvePendingSliderWaiters = () => {
-    const waiters = sliderSaveWaitersRef.current.splice(0, sliderSaveWaitersRef.current.length);
-    for (const resolve of waiters) {
-      resolve();
-    }
-  };
-
-  const clearPendingSliderTimer = () => {
-    if (sliderSaveTimerRef.current) {
-      clearTimeout(sliderSaveTimerRef.current);
-      sliderSaveTimerRef.current = null;
-    }
-  };
-
-  const flushPendingSliderSave = async () => {
-    const hadPending = Boolean(sliderSaveTimerRef.current);
-    clearPendingSliderTimer();
-    if (!hadPending) {
-      resolvePendingSliderWaiters();
-      return;
-    }
-    try {
-      await onSave(latestFormDataRef.current, false);
-    } finally {
-      resolvePendingSliderWaiters();
-    }
-  };
-
-  const scheduleDebouncedSliderSave = () => {
-    clearPendingSliderTimer();
-    return new Promise<void>((resolve) => {
-      sliderSaveWaitersRef.current.push(resolve);
-      sliderSaveTimerRef.current = setTimeout(async () => {
-        sliderSaveTimerRef.current = null;
-        try {
-          await onSave(latestFormDataRef.current, false);
-        } finally {
-          resolvePendingSliderWaiters();
-        }
-      }, 160);
-    });
+    }, 'debounced');
   };
 
   useEffect(() => {
@@ -631,7 +700,7 @@ export default function EventEditorModal({
   }, []);
 
   const handleCloseModal = () => {
-    if (sliderSaveTimerRef.current) {
+    if (sliderSaveTimerRef.current || hasUnsavedChangesRef.current) {
       void flushPendingSliderSave();
     }
     onClose();
@@ -647,69 +716,57 @@ export default function EventEditorModal({
     };
     latestConfigRef.current = newConfig;
 
-    const updatedTimestamp = new Date().toISOString();
+    const updatedTimestamp = getNextTimestampIso();
     const nextEvent: WeddingEvent = {
       ...latestFormDataRef.current,
+      id: getScopedEventId(latestFormDataRef.current.id || 'cmgrawhnk0003le0434762j7n', effectiveScope),
+      ...(effectiveScope !== 'guest_public' ? { ownerId: latestFormDataRef.current.ownerId || effectiveScope } : {}),
       config: newConfig,
       eventType: currentTemplateType,
       updatedAt: updatedTimestamp,
     };
     latestFormDataRef.current = nextEvent;
+    hasUnsavedChangesRef.current = true;
     onDraftChange?.(nextEvent);
 
-    setFormData(prev => ({
-      ...prev,
-      config: {
-        ...prev.config,
-        [key]: value,
-      },
-      updatedAt: updatedTimestamp,
-    }));
+    setFormData(nextEvent);
 
     const debouncedSliderKeys = [
       'portrait_zoom',
       'portrait_offset_x',
       'portrait_offset_y',
       'cover_monogram_font_size',
+      'guest_name_font_size',
+      'envelope_theme_color',
+      'primaryColor',
+      'textColor',
+      'guestNameColor',
+      'cover_en_name_color',
+      'cover_monogram_color',
+      'cover_subtitle_kh',
+      'cover_subtitle_en',
+      'guest_label_text',
+      'guest_label_text_en',
+      'story_start_year',
+      'anniversary_milestone',
+      'anniversary_milestone_en',
+      'event_location',
+      'map_url',
     ];
     if (debouncedSliderKeys.includes(key as string)) {
       await scheduleDebouncedSliderSave();
       return;
     }
 
-    // Automatic immediate save for shape selection, backgrounds, and image/style config changes
-    const autoSaveKeys = [
-      'event_location',
-      'qr_code',
-      'qr_code_riel',
-      'cover_photo',
-      'main_background',
-      'details_background',
-      'hide_main_background',
-      'cover_background',
-      'hide_cover_background',
-      'title_text_shape',
-      'cover_subtitle_kh',
-      'cover_subtitle_en',
-      'cover_en_name_color',
-      'cover_en_font_family',
-      'portrait_shape',
-      'cover_monogram_color',
-      'cover_monogram_font_family',
-      'cover_monogram_font_family_en',
-      'cover_monogram_lang',
-      'cover_monogram_groom',
-      'cover_monogram_bride',
-      'gallery_photo_transforms',
-      'gallery_layout_style',
-    ];
-    if (autoSaveKeys.includes(key as string)) {
-      clearPendingSliderTimer();
-      try {
-        await onSave(nextEvent, false);
-      } finally {
-        resolvePendingSliderWaiters();
+    // Automatic immediate save for all remaining config keys (shapes, frames, backgrounds, music, bankInfo, QR codes, fonts, etc.)
+    clearPendingSliderTimer();
+    try {
+      await onSave(nextEvent, false);
+      if (latestFormDataRef.current.updatedAt === nextEvent.updatedAt) {
+        hasUnsavedChangesRef.current = false;
       }
+    } finally {
+      resolvePendingSliderWaiters();
     }
   };
 
@@ -721,34 +778,33 @@ export default function EventEditorModal({
     };
     latestConfigRef.current = newConfig;
 
-    const updatedTimestamp = new Date().toISOString();
+    const updatedTimestamp = getNextTimestampIso();
     const nextEvent: WeddingEvent = {
       ...latestFormDataRef.current,
+      id: getScopedEventId(latestFormDataRef.current.id || 'cmgrawhnk0003le0434762j7n', effectiveScope),
+      ...(effectiveScope !== 'guest_public' ? { ownerId: latestFormDataRef.current.ownerId || effectiveScope } : {}),
       config: newConfig,
       eventType: currentTemplateType,
       updatedAt: updatedTimestamp,
     };
     latestFormDataRef.current = nextEvent;
+    hasUnsavedChangesRef.current = true;
     onDraftChange?.(nextEvent);
 
-    setFormData(prev => ({
-      ...prev,
-      config: {
-        ...prev.config,
-        ...updates,
-      },
-      updatedAt: updatedTimestamp,
-    }));
+    setFormData(nextEvent);
 
     try {
       await onSave(nextEvent, false);
+      if (latestFormDataRef.current.updatedAt === nextEvent.updatedAt) {
+        hasUnsavedChangesRef.current = false;
+      }
     } finally {
       resolvePendingSliderWaiters();
     }
   };
 
   const handleUpdateKhContent = (field: string, val: string) => {
-    setFormData(prev => ({
+    commitLocalEventUpdate(prev => ({
       ...prev,
       config: {
         ...prev.config,
@@ -758,11 +814,11 @@ export default function EventEditorModal({
           [field]: val,
         },
       },
-    }));
+    }), 'debounced');
   };
 
   const handleUpdateEnContent = (field: string, val: string) => {
-    setFormData(prev => ({
+    commitLocalEventUpdate(prev => ({
       ...prev,
       config: {
         ...prev.config,
@@ -772,7 +828,7 @@ export default function EventEditorModal({
           [field]: val,
         },
       },
-    }));
+    }), 'debounced');
   };
 
   // Gallery Management
@@ -804,7 +860,7 @@ export default function EventEditorModal({
     };
     latestConfigRef.current = newConfig;
 
-    const updatedTimestamp = new Date().toISOString();
+    const updatedTimestamp = getNextTimestampIso();
     const newFormData: WeddingEvent = {
       ...latestFormDataRef.current,
       config: newConfig,
@@ -812,11 +868,16 @@ export default function EventEditorModal({
       updatedAt: updatedTimestamp,
     };
     latestFormDataRef.current = newFormData;
+    hasUnsavedChangesRef.current = true;
+    onDraftChange?.(newFormData);
 
     setFormData(newFormData);
 
     // Automatic save
     await onSave(newFormData, false);
+    if (latestFormDataRef.current.updatedAt === newFormData.updatedAt) {
+      hasUnsavedChangesRef.current = false;
+    }
   };
 
   const handleAddGalleryPhoto = async (newUrlOrUrls: string | string[]) => {
@@ -846,7 +907,7 @@ export default function EventEditorModal({
     };
     latestConfigRef.current = newConfig;
 
-    const updatedTimestamp = new Date().toISOString();
+    const updatedTimestamp = getNextTimestampIso();
     const newFormData: WeddingEvent = {
       ...latestFormDataRef.current,
       config: newConfig,
@@ -854,11 +915,16 @@ export default function EventEditorModal({
       updatedAt: updatedTimestamp,
     };
     latestFormDataRef.current = newFormData;
+    hasUnsavedChangesRef.current = true;
+    onDraftChange?.(newFormData);
 
     setFormData(newFormData);
 
     // Automatic save
     await onSave(newFormData, false);
+    if (latestFormDataRef.current.updatedAt === newFormData.updatedAt) {
+      hasUnsavedChangesRef.current = false;
+    }
   };
 
   const handleUpdateGalleryPhoto = async (indexToUpdate: number, newUrl: string) => {
@@ -881,7 +947,7 @@ export default function EventEditorModal({
     };
     latestConfigRef.current = newConfig;
 
-    const updatedTimestamp = new Date().toISOString();
+    const updatedTimestamp = getNextTimestampIso();
     const newFormData: WeddingEvent = {
       ...latestFormDataRef.current,
       config: newConfig,
@@ -889,11 +955,16 @@ export default function EventEditorModal({
       updatedAt: updatedTimestamp,
     };
     latestFormDataRef.current = newFormData;
+    hasUnsavedChangesRef.current = true;
+    onDraftChange?.(newFormData);
 
     setFormData(newFormData);
     
     // Automatic save
     await onSave(newFormData, false);
+    if (latestFormDataRef.current.updatedAt === newFormData.updatedAt) {
+      hasUnsavedChangesRef.current = false;
+    }
   };
 
   const handleUpdateGalleryPhotoTransform = async (indexToUpdate: number, transform: GalleryPhotoTransform) => {
@@ -912,7 +983,7 @@ export default function EventEditorModal({
     };
     latestConfigRef.current = newConfig;
 
-    const updatedTimestamp = new Date().toISOString();
+    const updatedTimestamp = getNextTimestampIso();
     const nextEvent: WeddingEvent = {
       ...latestFormDataRef.current,
       config: newConfig,
@@ -920,44 +991,30 @@ export default function EventEditorModal({
       updatedAt: updatedTimestamp,
     };
     latestFormDataRef.current = nextEvent;
+    hasUnsavedChangesRef.current = true;
     onDraftChange?.(nextEvent);
 
-    setFormData((prev) => ({
-      ...prev,
-      config: newConfig,
-      updatedAt: updatedTimestamp,
-    }));
+    setFormData(nextEvent);
 
     await scheduleDebouncedSliderSave();
   };
 
   const handleUpdateGalleryPhotoCaption = async (indexToUpdate: number, newCaption: string) => {
-    const currentCaptions = formData.config.gallery_photo_captions || [];
+    const currentCaptions = latestConfigRef.current.gallery_photo_captions || [];
     const updated = [...currentCaptions];
     while (updated.length <= indexToUpdate) {
       updated.push('');
     }
     updated[indexToUpdate] = newCaption;
-    
-    const newConfig = {
-      ...formData.config,
-      gallery_photo_captions: updated,
-    };
 
-    setFormData(prev => ({
+    commitLocalEventUpdate(prev => ({
       ...prev,
-      config: newConfig,
-    }));
-
-    // For text inputs, we might want to be careful about saving on every keystroke
-    // But since this is a modal and the user specifically asked for automatic save
-    // we'll implement it. In a real app, we'd use debouncing.
-    await onSave({
-      ...formData,
-      config: newConfig,
+      config: {
+        ...prev.config,
+        gallery_photo_captions: updated,
+      },
       eventType: currentTemplateType,
-      updatedAt: new Date().toISOString(),
-    }, false);
+    }), 'debounced');
   };
 
   // Timeline / Schedule Management
@@ -966,58 +1023,64 @@ export default function EventEditorModal({
   const timelineItems = activeShift?.timeLine || [];
 
   const handleUpdateShiftInfo = (shiftIdx: number, updates: Partial<Shift>) => {
-    const updatedShifts = shifts.map((shift, idx) =>
-      idx === shiftIdx ? { ...shift, ...updates } : shift
-    );
-    setFormData(prev => ({
-      ...prev,
-      schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
-    }));
+    commitLocalEventUpdate(prev => {
+      const currentShifts = prev.schedules[0]?.shifts || [];
+      const updatedShifts = currentShifts.map((shift, idx) =>
+        idx === shiftIdx ? { ...shift, ...updates } : shift
+      );
+      return {
+        ...prev,
+        schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
+      };
+    }, 'debounced');
   };
 
   const handleUpdateShiftDate = (shiftIdx: number, newDate: string, autoFormatTitles = false) => {
-    const formatted = generateDayTitlesFromDate(newDate, shiftIdx);
-    const updates: Partial<Shift> = { date: newDate };
+    commitLocalEventUpdate(prev => {
+      const currentShifts = prev.schedules[0]?.shifts || [];
+      const formatted = generateDayTitlesFromDate(newDate, shiftIdx);
+      const updates: Partial<Shift> = { date: newDate };
 
-    const currentShift = shifts[shiftIdx];
-    const isDefaultOrEmpty =
-      !currentShift?.name ||
-      currentShift.name.startsWith('ថ្ងៃទី') ||
-      !currentShift?.nameEn ||
-      currentShift.nameEn.startsWith('Day ');
+      const currentShift = currentShifts[shiftIdx];
+      const isDefaultOrEmpty =
+        !currentShift?.name ||
+        currentShift.name.startsWith('ថ្ងៃទី') ||
+        !currentShift?.nameEn ||
+        currentShift.nameEn.startsWith('Day ');
 
-    if ((autoFormatTitles || isDefaultOrEmpty) && formatted) {
-      updates.name = formatted.khTitle;
-      updates.nameEn = formatted.enTitle;
-    }
+      if ((autoFormatTitles || isDefaultOrEmpty) && formatted) {
+        updates.name = formatted.khTitle;
+        updates.nameEn = formatted.enTitle;
+      }
 
-    const updatedShifts = shifts.map((shift, idx) =>
-      idx === shiftIdx ? { ...shift, ...updates } : shift
-    );
+      const updatedShifts = currentShifts.map((shift, idx) =>
+        idx === shiftIdx ? { ...shift, ...updates } : shift
+      );
 
-    const extraUpdates: Partial<WeddingEvent> = {};
-    if (shiftIdx === 0 && newDate) {
-      extraUpdates.startTime = `${newDate}T07:00:00.000Z`;
-    }
-    if (formatted && (shiftIdx === 1 || (shifts.length === 1 && shiftIdx === 0))) {
-      extraUpdates.config = {
-        ...formData.config,
-        invitation_kh: {
-          ...formData.config.invitation_kh,
-          date_time: formatted.summaryKh,
-        },
-        invitation_en: {
-          ...formData.config.invitation_en,
-          date_time: formatted.summaryEn,
-        },
+      const extraUpdates: Partial<WeddingEvent> = {};
+      if (shiftIdx === 0 && newDate) {
+        extraUpdates.startTime = `${newDate}T07:00:00.000Z`;
+      }
+      if (formatted && (shiftIdx === 1 || (currentShifts.length === 1 && shiftIdx === 0))) {
+        extraUpdates.config = {
+          ...prev.config,
+          invitation_kh: {
+            ...prev.config.invitation_kh,
+            date_time: formatted.summaryKh,
+          },
+          invitation_en: {
+            ...prev.config.invitation_en,
+            date_time: formatted.summaryEn,
+          },
+        };
+      }
+
+      return {
+        ...prev,
+        ...extraUpdates,
+        schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
       };
-    }
-
-    setFormData(prev => ({
-      ...prev,
-      ...extraUpdates,
-      schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
-    }));
+    }, 'debounced');
   };
 
   const handleApplyCalendarTitles = (shiftIdx: number) => {
@@ -1114,7 +1177,7 @@ export default function EventEditorModal({
       },
     ];
 
-    setFormData(prev => ({
+    commitLocalEventUpdate(prev => ({
       ...prev,
       schedules: [{ ...prev.schedules[0], shifts: twoDayShifts }],
       config: {
@@ -1128,7 +1191,7 @@ export default function EventEditorModal({
           date_time: 'Saturday 06 & Sunday 07 January 2026',
         },
       },
-    }));
+    }), 'debounced');
     setActiveShiftIndex(0);
   };
 
@@ -1138,7 +1201,7 @@ export default function EventEditorModal({
     const formatted = generateDayTitlesFromDate(shift.date, shiftIdx);
     if (!formatted) return;
 
-    setFormData(prev => ({
+    commitLocalEventUpdate(prev => ({
       ...prev,
       startTime: `${shift.date}T17:00:00.000Z`,
       config: {
@@ -1152,7 +1215,7 @@ export default function EventEditorModal({
           date_time: formatted.summaryEn,
         },
       },
-    }));
+    }), 'debounced');
     setSyncFeedback(`បានទាញយកទិន្នន័យពីរបៀបវារៈ ៖ ${formatted.summaryKh}`);
     setTimeout(() => setSyncFeedback(null), 3500);
   };
@@ -1167,7 +1230,7 @@ export default function EventEditorModal({
     if (f1 && f2) {
       const khStr = `${f1.khmerDay} ទី${toKhmerNumber(f1.dayNumber)} និង ${f2.khmerDay} ទី${toKhmerNumber(f2.dayNumber)} ខែ${f2.khmerMonth} ឆ្នាំ${toKhmerNumber(f2.year)}`;
       const enStr = `${f1.enDay}, ${f1.enMonth} ${f1.dayNumber} & ${f2.enDay}, ${f2.enMonth} ${f2.dayNumber}, ${f2.year}`;
-      setFormData(prev => ({
+      commitLocalEventUpdate(prev => ({
         ...prev,
         config: {
           ...prev.config,
@@ -1180,7 +1243,7 @@ export default function EventEditorModal({
             date_time: enStr,
           },
         },
-      }));
+      }), 'debounced');
       setSyncFeedback(`បានទាញយកកាលបរិច្ឆេទទាំង ២ ថ្ងៃពីរបៀបវារៈ ៖ ${khStr}`);
       setTimeout(() => setSyncFeedback(null), 3500);
     }
@@ -1219,7 +1282,7 @@ export default function EventEditorModal({
       ],
     };
     const updatedShifts = [...shifts, newShift];
-    setFormData(prev => ({
+    commitLocalEventUpdate(prev => ({
       ...prev,
       schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
       config: {
@@ -1233,51 +1296,52 @@ export default function EventEditorModal({
           date_time: 'Saturday 06 & Sunday 07 January 2026',
         },
       },
-    }));
+    }), 'debounced');
     setActiveShiftIndex(updatedShifts.length - 1);
   };
 
   const handleRemoveDay = (shiftIdx: number) => {
     if (shifts.length <= 1) return;
-    const updatedShifts = shifts.filter((_, idx) => idx !== shiftIdx);
-    
-    // Automatically adjust invitation date text if reduced to 1 day
-    let updatedConfig = { ...formData.config };
-    if (updatedShifts.length === 1) {
-      if (shiftIdx === 0) {
-        // Day 1 was deleted, only Day 2 remains
-        updatedConfig = {
-          ...updatedConfig,
-          invitation_kh: {
-            ...updatedConfig.invitation_kh,
-            date_time: 'ថ្ងៃអាទិត្យ ទី០៧ ខែមករា ឆ្នាំ២០២៦',
-          },
-          invitation_en: {
-            ...updatedConfig.invitation_en,
-            date_time: 'Sunday, January 07, 2026',
-          },
-        };
-      } else {
-        // Day 2 was deleted, only Day 1 remains
-        updatedConfig = {
-          ...updatedConfig,
-          invitation_kh: {
-            ...updatedConfig.invitation_kh,
-            date_time: 'ថ្ងៃសៅរ៍ ទី០៦ ខែមករា ឆ្នាំ២០២៦',
-          },
-          invitation_en: {
-            ...updatedConfig.invitation_en,
-            date_time: 'Saturday, January 06, 2026',
-          },
-        };
-      }
-    }
+    commitLocalEventUpdate(prev => {
+      const currentShifts = prev.schedules[0]?.shifts || [];
+      const updatedShifts = currentShifts.filter((_, idx) => idx !== shiftIdx);
 
-    setFormData(prev => ({
-      ...prev,
-      schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
-      config: updatedConfig,
-    }));
+      // Automatically adjust invitation date text if reduced to 1 day
+      let updatedConfig = { ...prev.config };
+      if (updatedShifts.length === 1) {
+        if (shiftIdx === 0) {
+          updatedConfig = {
+            ...updatedConfig,
+            invitation_kh: {
+              ...updatedConfig.invitation_kh,
+              date_time: 'ថ្ងៃអាទិត្យ ទី០៧ ខែមករា ឆ្នាំ២០២៦',
+            },
+            invitation_en: {
+              ...updatedConfig.invitation_en,
+              date_time: 'Sunday, January 07, 2026',
+            },
+          };
+        } else {
+          updatedConfig = {
+            ...updatedConfig,
+            invitation_kh: {
+              ...updatedConfig.invitation_kh,
+              date_time: 'ថ្ងៃសៅរ៍ ទី០៦ ខែមករា ឆ្នាំ២០២៦',
+            },
+            invitation_en: {
+              ...updatedConfig.invitation_en,
+              date_time: 'Saturday, January 06, 2026',
+            },
+          };
+        }
+      }
+
+      return {
+        ...prev,
+        schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
+        config: updatedConfig,
+      };
+    }, 'debounced');
     setActiveShiftIndex(0);
   };
 
@@ -1289,44 +1353,59 @@ export default function EventEditorModal({
       nameEn: 'New Ceremony Event',
       icon: 'sparkles',
     };
-    const updatedTimeline = [...timelineItems, newItem];
-    const updatedShifts = shifts.map((shift, idx) => 
-      idx === activeShiftIndex ? { ...shift, timeLine: updatedTimeline } : shift
-    );
-    setFormData(prev => ({
-      ...prev,
-      schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
-    }));
+    commitLocalEventUpdate(prev => {
+      const currentShifts = prev.schedules[0]?.shifts || [];
+      const currentActiveShift = currentShifts[activeShiftIndex] || currentShifts[0];
+      const currentTimeline = currentActiveShift?.timeLine || [];
+      const updatedTimeline = [...currentTimeline, newItem];
+      const updatedShifts = currentShifts.map((shift, idx) =>
+        idx === activeShiftIndex ? { ...shift, timeLine: updatedTimeline } : shift
+      );
+      return {
+        ...prev,
+        schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
+      };
+    }, 'debounced');
   };
 
   const handleUpdateTimelineItem = (idOrIndex: string | number, updates: Partial<TimelineItem>) => {
-    const updatedTimeline = timelineItems.map((item, index) =>
-      (item.id && item.id === idOrIndex) || index === idOrIndex || String(index) === String(idOrIndex)
-        ? { ...item, ...updates }
-        : item
-    );
-    const updatedShifts = shifts.map((shift, idx) => 
-      idx === activeShiftIndex ? { ...shift, timeLine: updatedTimeline } : shift
-    );
-    setFormData(prev => ({
-      ...prev,
-      schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
-    }));
+    commitLocalEventUpdate(prev => {
+      const currentShifts = prev.schedules[0]?.shifts || [];
+      const currentActiveShift = currentShifts[activeShiftIndex] || currentShifts[0];
+      const currentTimeline = currentActiveShift?.timeLine || [];
+      const updatedTimeline = currentTimeline.map((item, index) =>
+        (item.id && item.id === idOrIndex) || index === idOrIndex || String(index) === String(idOrIndex)
+          ? { ...item, ...updates }
+          : item
+      );
+      const updatedShifts = currentShifts.map((shift, idx) =>
+        idx === activeShiftIndex ? { ...shift, timeLine: updatedTimeline } : shift
+      );
+      return {
+        ...prev,
+        schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
+      };
+    }, 'debounced');
   };
 
   const handleDeleteTimelineItem = (target: string | number) => {
-    const updatedTimeline = timelineItems.filter((item, index) =>
-      typeof target === 'number'
-        ? index !== target
-        : (item.id !== target && String(index) !== target)
-    );
-    const updatedShifts = shifts.map((shift, idx) => 
-      idx === activeShiftIndex ? { ...shift, timeLine: updatedTimeline } : shift
-    );
-    setFormData(prev => ({
-      ...prev,
-      schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
-    }));
+    commitLocalEventUpdate(prev => {
+      const currentShifts = prev.schedules[0]?.shifts || [];
+      const currentActiveShift = currentShifts[activeShiftIndex] || currentShifts[0];
+      const currentTimeline = currentActiveShift?.timeLine || [];
+      const updatedTimeline = currentTimeline.filter((item, index) =>
+        typeof target === 'number'
+          ? index !== target
+          : (item.id !== target && String(index) !== target)
+      );
+      const updatedShifts = currentShifts.map((shift, idx) =>
+        idx === activeShiftIndex ? { ...shift, timeLine: updatedTimeline } : shift
+      );
+      return {
+        ...prev,
+        schedules: [{ ...prev.schedules[0], shifts: updatedShifts }],
+      };
+    }, 'debounced');
   };
 
   // Helper to load template information directly from the selected template type scoped to user
@@ -1360,7 +1439,13 @@ export default function EventEditorModal({
           eventType: p.type,
           ...(effectiveScope !== 'guest_public' ? { ownerId: effectiveScope } : {}),
         });
+        lastSyncedEventIdRef.current = parsed.id;
+        latestFormDataRef.current = parsed;
+        latestConfigRef.current = parsed.config;
+        hasUnsavedChangesRef.current = true;
+        onDraftChange?.(parsed);
         setFormData(parsed);
+        void fetchSavedInformation(scopedId, p.type, { quietToast: true });
         setSyncFeedback(`បានទាញយកទិន្នន័យពីប្រភេទគំរូ ${p.titleKh}!`);
         setTimeout(() => setSyncFeedback(null), 3000);
         return;
@@ -1371,7 +1456,7 @@ export default function EventEditorModal({
     const templateSample = JSON.parse(JSON.stringify(p.sampleEvent)) as WeddingEvent;
     const resolvedPortrait = p.coverImage || p.sampleEvent.image;
 
-    const updatedEvent: WeddingEvent = {
+    const updatedEvent: WeddingEvent = sanitizeWeddingEvent({
       ...templateSample,
       id: scopedId,
       templateId: p.id,
@@ -1402,13 +1487,19 @@ export default function EventEditorModal({
         qr_code: formData.config.qr_code || templateSample.config?.qr_code,
         qr_code_riel: formData.config.qr_code_riel || templateSample.config?.qr_code_riel,
       },
-    };
+    });
 
+    lastSyncedEventIdRef.current = updatedEvent.id;
+    latestFormDataRef.current = updatedEvent;
+    latestConfigRef.current = updatedEvent.config;
+    hasUnsavedChangesRef.current = true;
+    onDraftChange?.(updatedEvent);
     setFormData(updatedEvent);
     try {
       localStorage.setItem(getUserStorageKey('wedding_custom_event_data', effectiveScope), JSON.stringify(updatedEvent));
       localStorage.setItem(getUserStorageKey(`wedding_template_type_${p.type}`, effectiveScope), JSON.stringify(updatedEvent));
     } catch {}
+    void fetchSavedInformation(scopedId, p.type, { quietToast: true });
     setSyncFeedback(`ព័ត៌មានទាំងអស់ត្រូវបានទាញយកពីប្រភេទគំរូ ${p.titleKh} (All information retrieved from template)!`);
     setTimeout(() => setSyncFeedback(null), 3500);
   };
@@ -1437,6 +1528,10 @@ export default function EventEditorModal({
           id: dbEvent.id || idToFetch,
           ...(effectiveScope !== 'guest_public' ? { ownerId: dbEvent.ownerId || effectiveScope } : {}),
         });
+        lastSyncedEventIdRef.current = scopedEvt.id;
+        latestFormDataRef.current = scopedEvt;
+        latestConfigRef.current = scopedEvt.config;
+        hasUnsavedChangesRef.current = false;
         setFormData(scopedEvt);
         setSavedRetrievedInfo(scopedEvt);
         const timeStr = new Date().toLocaleTimeString('km-KH');
@@ -1478,6 +1573,9 @@ export default function EventEditorModal({
       }
       if (localSpecific) {
         const parsed = sanitizeWeddingEvent(JSON.parse(localSpecific));
+        lastSyncedEventIdRef.current = parsed.id;
+        latestFormDataRef.current = parsed;
+        latestConfigRef.current = parsed.config;
         setFormData(parsed);
         setSavedRetrievedInfo(parsed);
         const timeStr = new Date().toLocaleTimeString('km-KH');
@@ -1500,27 +1598,31 @@ export default function EventEditorModal({
     clearPendingSliderTimer();
     try {
       setIsSaving(true);
-      const timestamp = new Date().toISOString();
+      const timestamp = getNextTimestampIso();
       const baseFormData = {
         ...latestFormDataRef.current,
         ...formData,
         config: {
-          ...formData.config,
           ...latestConfigRef.current,
+          ...formData.config,
         },
       };
       const updated: WeddingEvent = sanitizeWeddingEvent({
         ...baseFormData,
         id: getScopedEventId(baseFormData.id || 'cmgrawhnk0003le0434762j7n', effectiveScope),
+        templateId: baseFormData.templateId || currentTemplatePreset.id,
         ...(effectiveScope !== 'guest_public' ? { ownerId: effectiveScope } : {}),
         eventType: currentTemplateType,
         updatedAt: timestamp,
       });
+      lastSyncedEventIdRef.current = updated.id;
       latestFormDataRef.current = updated;
       latestConfigRef.current = updated.config;
+      onDraftChange?.(updated);
 
       // 1. Save to Firestore + Server API in parallel via parent onSave (returns confirmed DB state)
       const savedResult = await onSave(updated, false);
+      hasUnsavedChangesRef.current = false;
       resolvePendingSliderWaiters();
 
       // 2. Update apply-to-all preset caches scoped strictly to THIS user
@@ -1551,13 +1653,15 @@ export default function EventEditorModal({
       const confirmedEvent =
         savedResult && typeof savedResult === 'object' ? (savedResult as WeddingEvent) : updated;
 
+      latestFormDataRef.current = confirmedEvent;
+      latestConfigRef.current = confirmedEvent.config;
       setFormData(confirmedEvent);
       const timeStr = new Date().toLocaleTimeString('km-KH');
       setLastRetrievedTime(timeStr);
       setSavedRetrievedInfo(confirmedEvent);
       setShowSavedToast(true);
       setSyncFeedback(
-        `បានរក្សាទុកទៅកាន់ Database (${confirmedEvent.name || currentTemplatePreset.titleKh}) រួចរាល់!`
+        `បានរក្សាទុកការផ្លាស់ប្តូរទាំងអស់ទៅកាន់ Database & Server (${confirmedEvent.name || currentTemplatePreset.titleKh}) រួចរាល់!`
       );
     } catch (err) {
       console.error('Save to template failed:', err);
@@ -2226,7 +2330,18 @@ export default function EventEditorModal({
                     {/* EDITABLE COVER INFORMATION OF INVITATION (Live Preview placed below header) */}
                     <CoverInfoEditor
                       formData={formData}
-                      onUpdateFormData={updates => setFormData(prev => ({ ...prev, ...updates }))}
+                      onUpdateFormData={updates =>
+                        commitLocalEventUpdate(prev => {
+                          const next = { ...prev, ...updates };
+                          if (updates.config) {
+                            next.config = {
+                              ...prev.config,
+                              ...updates.config,
+                            };
+                          }
+                          return next;
+                        }, 'debounced')
+                      }
                       onUpdateConfig={handleUpdateConfig}
                       onUpdateEventImage={async (url) => {
                         const baseEvent = latestFormDataRef.current;
@@ -2242,7 +2357,7 @@ export default function EventEditorModal({
                             image: url,
                           },
                           eventType: currentTemplateType,
-                          updatedAt: new Date().toISOString(),
+                          updatedAt: getNextTimestampIso(),
                         });
                         latestFormDataRef.current = updatedEvent;
                         latestConfigRef.current = updatedEvent.config;
@@ -2263,10 +2378,11 @@ export default function EventEditorModal({
                             hide_cover_background: false,
                           },
                           eventType: currentTemplateType,
-                          updatedAt: new Date().toISOString(),
+                          updatedAt: getNextTimestampIso(),
                         });
                         latestFormDataRef.current = updatedEvent;
                         latestConfigRef.current = updatedEvent.config;
+                        onDraftChange?.(updatedEvent);
                         setFormData(updatedEvent);
                         await onSave(updatedEvent, false);
                       }}
@@ -2367,14 +2483,14 @@ export default function EventEditorModal({
                             value={formData.config?.anniversary_milestone || formData.anniversary_milestone || ''}
                             onChange={e => {
                               const val = e.target.value;
-                              setFormData(prev => ({
+                              commitLocalEventUpdate(prev => ({
                                 ...prev,
                                 anniversary_milestone: val,
                                 config: {
                                   ...prev.config,
                                   anniversary_milestone: val,
                                 },
-                              }));
+                              }), 'debounced');
                             }}
                             placeholder={currentTemplateType === 'anniversary' ? 'ឧ. ៥០ ឬ ២៥' : 'ឧ. គម្រប់ខួប ២៥ ឆ្នាំ...'}
                             className={`w-full px-3.5 py-2 rounded-xl text-xs font-khmer font-semibold tracking-wide focus:outline-none transition-all ${
@@ -2401,14 +2517,14 @@ export default function EventEditorModal({
                             value={formData.config?.anniversary_milestone_en || formData.anniversary_milestone_en || ''}
                             onChange={e => {
                               const val = e.target.value;
-                              setFormData(prev => ({
+                              commitLocalEventUpdate(prev => ({
                                 ...prev,
                                 anniversary_milestone_en: val,
                                 config: {
                                   ...prev.config,
                                   anniversary_milestone_en: val,
                                 },
-                              }));
+                              }), 'debounced');
                             }}
                             placeholder={currentTemplateType === 'anniversary' ? 'e.g. 50th or 25th' : 'e.g. 25th Birthday Milestone'}
                             className={`w-full px-3.5 py-2 rounded-xl text-xs font-sans font-semibold focus:outline-none transition-all ${
@@ -2548,7 +2664,7 @@ export default function EventEditorModal({
                         onChange={e => {
                           const newDate = e.target.value;
                           const dayTitles = generateDayTitlesFromDate(newDate, 0);
-                          setFormData(prev => ({
+                          commitLocalEventUpdate(prev => ({
                             ...prev,
                             date: newDate,
                             startTime: newDate ? `${newDate}T18:00:00+07:00` : prev.startTime,
@@ -2563,7 +2679,7 @@ export default function EventEditorModal({
                                 ...(dayTitles ? { date_time: dayTitles.summaryEn } : {}),
                               },
                             },
-                          }));
+                          }), 'debounced');
                         }}
                         className={`w-full px-3 py-2 rounded-xl text-xs focus:outline-none ${
                           theme === 'light'
