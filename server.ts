@@ -1405,7 +1405,7 @@ app.get('/api/event', async (req, res) => {
             eventId: targetScopedId,
             ownerId: dbId,
             ownerEmail,
-            timeoutMs: 1100,
+            timeoutMs: forceRefresh ? 1600 : 1100,
           });
           const remoteFsDoc = rehydrateEventPortraitFields(remoteFsDocRaw) || remoteFsDocRaw;
           if (remoteFsDoc && (!remoteFsDoc.ownerId || remoteFsDoc.ownerId === dbId)) {
@@ -1414,7 +1414,16 @@ app.get('/api/event', async (req, res) => {
             if (!found || remoteTs > foundTs) {
               found = remoteFsDoc;
               userDbEvents[targetScopedId] = remoteFsDoc;
-              writeUserDbJson(dbId, 'events.json', userDbEvents);
+              if (remoteFsDoc.eventType) {
+                userDbEvents[`user_${dbId}_type_${remoteFsDoc.eventType}`] = remoteFsDoc;
+              }
+              if (
+                !userDbEvents[`user_${dbId}_default`] ||
+                userDbEvents[`user_${dbId}_default`]?.id === targetScopedId
+              ) {
+                userDbEvents[`user_${dbId}_default`] = remoteFsDoc;
+              }
+              writeUserDbJson(dbId, 'events.json', userDbEvents, true);
             }
           }
         }
@@ -2706,56 +2715,6 @@ async function startServer() {
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Wedding App Server with WebSocket running on http://0.0.0.0:${PORT} (${isProduction ? 'production' : 'development'})`);
-
-    // Background sync of existing disk user_databases events and short_links to Firestore REST
-    if (rawFirebaseConfig?.projectId) {
-      setTimeout(async () => {
-        try {
-          const fsProjectId = rawFirebaseConfig.projectId;
-          const fsDbId = (rawFirebaseConfig as any).firestoreDatabaseId || '(default)';
-          const fsApiKey = (rawFirebaseConfig as any).apiKey;
-          if (fs.existsSync(USER_DATABASES_DIR)) {
-            const dbDirs = fs.readdirSync(USER_DATABASES_DIR, { withFileTypes: true });
-            for (const entry of dbDirs) {
-              if (!entry.isDirectory()) continue;
-              const dbId = entry.name;
-              const eventsMap = readUserDbJson<Record<string, any>>(dbId, 'events.json', {});
-              for (const [k, ev] of Object.entries(eventsMap)) {
-                if (k.startsWith('user_') || k.startsWith('type_') || !ev || typeof ev !== 'object' || !ev.id) continue;
-                await saveEventToFirestoreRest({
-                  projectId: fsProjectId,
-                  databaseId: fsDbId,
-                  apiKey: fsApiKey,
-                  event: ev,
-                  ownerId: dbId,
-                  ownerEmail: ev.ownerEmail,
-                }).catch(() => {});
-              }
-            }
-          }
-          const shortLinksMap = getShortLinks();
-          for (const [code, rawItem] of Object.entries(shortLinksMap)) {
-            const targetUrl =
-              typeof rawItem === 'string'
-                ? rawItem
-                : rawItem && typeof (rawItem as any).url === 'string'
-                ? String((rawItem as any).url)
-                : '';
-            if (!targetUrl) continue;
-            await saveShortLinkToFirestoreRest({
-              projectId: fsProjectId,
-              databaseId: fsDbId,
-              apiKey: fsApiKey,
-              code,
-              url: targetUrl,
-              lang: 'kh',
-            }).catch(() => {});
-          }
-        } catch {
-          // ignore background sync error
-        }
-      }, 600);
-    }
   });
 
   server.on('error', (err: any) => {

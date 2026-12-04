@@ -1478,11 +1478,18 @@ export default function App() {
   const [isRefreshingFromDb, setIsRefreshingFromDb] = useState(false);
   const refreshToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleRefreshFromDatabase = async () => {
-    if (isRefreshingFromDb) return;
+  const handleRefreshFromDatabase = async (options?: { forceFromDb?: boolean }): Promise<WeddingEvent | null> => {
+    if (isRefreshingFromDb) return null;
     if (refreshToastTimerRef.current) {
       clearTimeout(refreshToastTimerRef.current);
       refreshToastTimerRef.current = null;
+    }
+
+    const forceFromDb = Boolean(options?.forceFromDb);
+    if (forceFromDb) {
+      hasSavedLocallyRef.current = false;
+      lastSavedAtRef.current = 0;
+      editorDraftEventRef.current = null;
     }
 
     setIsRefreshingFromDb(true);
@@ -1592,9 +1599,11 @@ export default function App() {
         return candidate.ownerId === scopeId || (Boolean(authUser?.uid) && candidate.ownerId === authUser?.uid);
       };
 
+      let dbAppliedMs = forceFromDb ? 0 : lastSavedAtRef.current;
+
       const applyDbEvent = (rawDbEvent: WeddingEvent) => {
         const incomingMs = getEventTimestampMs(rawDbEvent);
-        if (lastSavedAtRef.current > 0 && incomingMs > 0 && incomingMs < lastSavedAtRef.current) {
+        if (dbAppliedMs > 0 && incomingMs > 0 && incomingMs < dbAppliedMs) {
           return;
         }
         const sanitized = sanitizeWeddingEvent({
@@ -1604,19 +1613,33 @@ export default function App() {
           ownerEmail: rawDbEvent.ownerEmail || (activeUserScope.isAuthenticated && !isFromShareLink ? activeUserScope.ownerEmail : undefined),
         });
         hasSavedLocallyRef.current = false;
-        lastSavedAtRef.current = Math.max(lastSavedAtRef.current, getEventTimestampMs(sanitized));
+        const resolvedMs = getEventTimestampMs(sanitized);
+        if (resolvedMs > 0) {
+          dbAppliedMs = Math.max(dbAppliedMs, resolvedMs);
+        }
+        lastSavedAtRef.current = Math.max(forceFromDb ? 0 : lastSavedAtRef.current, resolvedMs);
         setEvent(sanitized);
 
         if (!isFromShareLink) {
           try {
-            const rawBaseId = sanitized.templateId || stripScopedEventId(sanitized.id || DEFAULT_PRESET_EVENT_ID);
-            localStorage.setItem(getUserStorageKey('wedding_custom_event_data', scopeId), JSON.stringify(sanitized));
-            localStorage.setItem(getUserStorageKey(`wedding_template_saved_${sanitized.id}`, scopeId), JSON.stringify(sanitized));
-            localStorage.setItem(getUserStorageKey(`wedding_template_saved_${rawBaseId}`, scopeId), JSON.stringify(sanitized));
+            const strippedSanitizedId = stripScopedEventId(sanitized.id || DEFAULT_PRESET_EVENT_ID);
+            const rawBaseId = sanitized.templateId || strippedSanitizedId;
+            const serialized = JSON.stringify(sanitized);
+            localStorage.setItem(getUserStorageKey('wedding_custom_event_data', scopeId), serialized);
+            localStorage.setItem(getUserStorageKey(`wedding_template_saved_${sanitized.id}`, scopeId), serialized);
+            if (strippedSanitizedId && strippedSanitizedId !== sanitized.id) {
+              localStorage.setItem(getUserStorageKey(`wedding_template_saved_${strippedSanitizedId}`, scopeId), serialized);
+            }
+            if (rawBaseId && rawBaseId !== sanitized.id && rawBaseId !== strippedSanitizedId) {
+              localStorage.setItem(getUserStorageKey(`wedding_template_saved_${rawBaseId}`, scopeId), serialized);
+            }
             localStorage.setItem(getUserStorageKey('wedding_last_active_template_id', scopeId), sanitized.id);
             if (sanitized.eventType) {
-              localStorage.setItem(getUserStorageKey(`wedding_template_type_${sanitized.eventType}`, scopeId), JSON.stringify(sanitized));
+              localStorage.setItem(getUserStorageKey(`wedding_template_type_${sanitized.eventType}`, scopeId), serialized);
               localStorage.setItem(getUserStorageKey('wedding_last_template_type', scopeId), sanitized.eventType);
+            }
+            if (sanitized.config) {
+              localStorage.setItem(getUserStorageKey('wedding_last_custom_design_config', scopeId), JSON.stringify(sanitized.config));
             }
           } catch {}
         }
@@ -1634,10 +1657,10 @@ export default function App() {
           : targetOwnerFilter
           ? undefined
           : event.ownerEmail || undefined,
-        timeoutMs: 2200,
+        timeoutMs: forceFromDb ? 3200 : 2200,
         onFastResult: (fastEvt) => {
           const fastMs = getEventTimestampMs(fastEvt);
-          if (lastSavedAtRef.current > 0 && fastMs > 0 && fastMs < lastSavedAtRef.current) {
+          if (dbAppliedMs > 0 && fastMs > 0 && fastMs < dbAppliedMs) {
             return;
           }
           if (isMatchingRefreshCategory(fastEvt) && isOwnedByRefreshScope(fastEvt)) {
@@ -1754,8 +1777,10 @@ export default function App() {
           ? '✓ បានផ្ទុកទំព័រ និងទាញទិន្នន័យពី Database ឡើងវិញរួចរាល់!'
           : '✓ Page reloaded with latest database data!'
       );
+      return dbEvent;
     } catch (err) {
       console.warn('Reload error:', err);
+      return null;
     } finally {
       setIsRefreshingFromDb(false);
       refreshToastTimerRef.current = setTimeout(() => {
@@ -3136,25 +3161,31 @@ export default function App() {
           disabled={isRefreshingFromDb}
           onClick={async () => {
             try {
-              // 1. Flush any in-flight save or latest picture resize / photo frame shape change to the server before reload
+              // 1. Wait for any genuinely in-flight save to settle first so we don't race against an ongoing save
               if (inFlightSavePromiseRef.current) {
                 await inFlightSavePromiseRef.current.catch(() => {});
               }
-              const pendingEventToSave = editorDraftEventRef.current || (hasSavedLocallyRef.current ? event : null);
-              if (pendingEventToSave && !isFromShareLink) {
-                await handleSaveEvent(pendingEventToSave, false).catch(() => {});
-              }
+              // 2. Discard stale/unflushed modal draft flags and fetch the latest saved state from the database
+              editorDraftEventRef.current = null;
+              hasSavedLocallyRef.current = false;
+              lastSavedAtRef.current = 0;
+
+              const refreshedDbEvent = await handleRefreshFromDatabase({ forceFromDb: true });
               if (typeof window !== 'undefined') {
                 const scopeId = activeUserScope.scopeId;
-                const activeEvt = pendingEventToSave || event;
+                const activeEvt = refreshedDbEvent || event;
                 if (!isFromShareLink && activeEvt?.id) {
-                  localStorage.setItem(getUserStorageKey('wedding_last_active_template_id', scopeId), activeEvt.id);
+                  try {
+                    localStorage.setItem(getUserStorageKey('wedding_last_active_template_id', scopeId), activeEvt.id);
+                    if (activeEvt.eventType) {
+                      localStorage.setItem(getUserStorageKey('wedding_last_template_type', scopeId), activeEvt.eventType);
+                    }
+                  } catch {}
                 }
                 if (window.location.hash === '#template') {
                   window.history.replaceState({}, '', window.location.pathname + window.location.search);
                 }
               }
-              await handleRefreshFromDatabase();
             } finally {
               if (typeof window !== 'undefined') {
                 window.location.reload();
@@ -4498,7 +4529,12 @@ export default function App() {
       {/* EVENT DASHBOARD / EDITOR MODAL (CAN ADD PICTURE & EDIT ALL INFORMATIONS) */}
       <EventEditorModal
         isOpen={showEditorModal}
-        onClose={() => setShowEditorModal(false)}
+        onClose={() => {
+          setShowEditorModal(false);
+          if (!inFlightSavePromiseRef.current) {
+            editorDraftEventRef.current = null;
+          }
+        }}
         event={event}
         onSave={handleSaveEvent}
         onDraftChange={(draft) => {

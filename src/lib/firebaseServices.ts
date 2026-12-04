@@ -857,7 +857,7 @@ export async function fetchEventFromFirebase(
 
   const readDocFast = async (ref: ReturnType<typeof doc>): Promise<WeddingEvent | null> => {
     if (isFirestoreKnownUnavailable()) return null;
-    const effectiveFsTimeout = Math.min(branchTimeoutMs, options?.forceServer ? 1100 : 1800);
+    const effectiveFsTimeout = Math.min(branchTimeoutMs, options?.forceServer ? 1800 : 1800);
     if (options?.forceServer) {
       let docResponded = false;
       const serverRes = await raceWithTimeout(
@@ -1062,7 +1062,7 @@ export async function fetchEventFromFirebase(
   if (apiDoc || restFsDoc) {
     const fsRace = await raceWithTimeout(
       Promise.all([scopedFsPromise, topFsPromise]),
-      180,
+      options?.forceServer ? Math.min(branchTimeoutMs, 1500) : 180,
       [null, null] as [WeddingEvent | null, WeddingEvent | null]
     );
     [scopedDoc, topDoc] = fsRace.value;
@@ -1151,7 +1151,7 @@ export async function checkDatabasesAndFetchEvent(
       templateType: options?.templateType,
       ownerEmail: options?.ownerEmail,
       forceServer: true,
-      timeoutMs: Math.min(timeoutMs, 2200),
+      timeoutMs: Math.min(timeoutMs, 3500),
       onFastResult: options?.onFastResult,
       onSourceResolved: (info) => {
         sourceStatus = info;
