@@ -5300,8 +5300,8 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Subtle Auto-Scroll 1.5x Indicator (hidden for shared invitation viewers) */}
-      {hasOpenedEnvelope && !isSharedViewer && (
+      {/* Subtle Auto-Scroll 1.5x Indicator (visible to both owner and shared invitation viewers) */}
+      {hasOpenedEnvelope && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

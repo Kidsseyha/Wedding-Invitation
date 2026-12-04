@@ -399,21 +399,19 @@ export function getPublicShareUrl(
   eventType?: string,
   options?: ShareUrlOptions
 ): string {
-  let origin = options?.customOrigin || PUBLIC_APP_URL;
+  let origin = options?.customOrigin || VERCEL_APP_URL;
 
   if (!options?.customOrigin && typeof window !== 'undefined') {
     const currentOrigin = window.location.origin;
-    // If running on a public custom domain or live host (and not localhost or internal dev)
+    // If running on a public custom domain or live host (and not localhost, internal dev, or non-routable ais-pre)
     if (
       currentOrigin &&
       !currentOrigin.includes('localhost') &&
-      !currentOrigin.includes('127.0.0.1')
+      !currentOrigin.includes('127.0.0.1') &&
+      !currentOrigin.includes('ais-dev-') &&
+      !currentOrigin.includes('ais-pre-')
     ) {
-      if (currentOrigin.includes('ais-dev-')) {
-        origin = currentOrigin.replace('ais-dev-', 'ais-pre-');
-      } else {
-        origin = currentOrigin;
-      }
+      origin = currentOrigin;
     }
   }
 
@@ -469,7 +467,20 @@ export function getPublicShareUrl(
   return normalizeShareUrlEncoding(url.toString());
 }
 
-const SHORT_URL_CACHE_STORAGE_KEY = 'wedding_short_url_cache_v3';
+const SHORT_URL_CACHE_STORAGE_KEY = 'wedding_short_url_cache_v4';
+
+function isValidCachedShortUrl(url: string): boolean {
+  if (!url || typeof url !== 'string') return false;
+  if (
+    url.includes('localhost') ||
+    url.includes('127.0.0.1') ||
+    url.includes('ais-dev-') ||
+    url.includes('ais-pre-')
+  ) {
+    return false;
+  }
+  return /^https?:\/\/[^/]+\/(?:(?:kh|km|en)\/)?s\/[a-zA-Z0-9_-]+$/.test(url);
+}
 
 /**
  * In-memory cache for shortened URLs (hydrated from localStorage) so repeated requests are 0ms instantaneous
@@ -482,6 +493,7 @@ function hydrateShortUrlCache(): void {
   try {
     try {
       localStorage.removeItem('wedding_short_url_cache_v2');
+      localStorage.removeItem('wedding_short_url_cache_v3');
     } catch {
       // ignore
     }
@@ -490,7 +502,7 @@ function hydrateShortUrlCache(): void {
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object') {
       for (const [k, v] of Object.entries(parsed)) {
-        if (typeof k === 'string' && typeof v === 'string' && v) {
+        if (typeof k === 'string' && typeof v === 'string' && isValidCachedShortUrl(v)) {
           shortUrlCache.set(k, v);
         }
       }
@@ -655,7 +667,7 @@ export async function shortenUrl(longUrl: string, customOrigin?: string): Promis
   const shortenPromise = (async (): Promise<string> => {
     const tryServerApi = async (): Promise<string> => {
       const controller = new AbortController();
-      const timerId = setTimeout(() => controller.abort(), 1800);
+      const timerId = setTimeout(() => controller.abort(), 3200);
       try {
         const res = await fetch('/api/shorten', {
           method: 'POST',

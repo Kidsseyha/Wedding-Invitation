@@ -31,6 +31,7 @@ import { Language, WeddingEvent } from '../types';
 import { ThemeMode } from './ThemeToggle';
 import {
   decodeKhmerQueryValue,
+  getDefaultShareDomain,
   getPublicShareUrl,
   getCachedShortUrl,
   getInstantShareUrl,
@@ -317,7 +318,7 @@ export default function ShareInvitationModal({
       setSelectedTemplateId(initialTemplateId);
       const decoded = decodeKhmerQueryValue(guestName);
       setTargetGuest(decoded && decoded !== 'Your Name' ? decoded : '');
-    } else {
+    } else if (!hasUserSelectedTemplateRef.current) {
       setSelectedTemplateId(initialTemplateId);
     }
   }, [isOpen, initialTemplateId, guestName]);
@@ -595,13 +596,23 @@ export default function ShareInvitationModal({
     : fallbackCategoryCover;
 
   const runtimeVercelOrigin = getPreferredVercelOrigin();
+  const isDevOrLocalHost =
+    typeof window !== 'undefined' &&
+    Boolean(
+      window.location?.origin &&
+        (window.location.origin.includes('ais-dev-') ||
+          window.location.origin.includes('localhost') ||
+          window.location.origin.includes('127.0.0.1'))
+    );
   const liveAppOrigin = (() => {
     if (typeof window !== 'undefined' && window.location?.origin) {
       const winOrigin = window.location.origin;
-      if (!winOrigin.includes('localhost') && !winOrigin.includes('127.0.0.1')) {
-        return winOrigin.includes('ais-dev-')
-          ? winOrigin.replace('ais-dev-', 'ais-pre-')
-          : winOrigin;
+      if (
+        !winOrigin.includes('localhost') &&
+        !winOrigin.includes('127.0.0.1') &&
+        !winOrigin.includes('ais-dev-')
+      ) {
+        return winOrigin;
       }
     }
     return '';
@@ -609,10 +620,7 @@ export default function ShareInvitationModal({
   const canSwitchToLiveOrigin = Boolean(liveAppOrigin && liveAppOrigin !== runtimeVercelOrigin);
   const [isLiveOriginReachable, setIsLiveOriginReachable] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !liveAppOrigin) return false;
-    return (
-      window.location.origin === liveAppOrigin ||
-      window.location.origin.replace('ais-dev-', 'ais-pre-') === liveAppOrigin
-    );
+    return window.location.origin === liveAppOrigin;
   });
 
   useEffect(() => {
@@ -620,18 +628,14 @@ export default function ShareInvitationModal({
       setIsLiveOriginReachable(false);
       return;
     }
-    if (
-      typeof window !== 'undefined' &&
-      (window.location.origin === liveAppOrigin ||
-        window.location.origin.replace('ais-dev-', 'ais-pre-') === liveAppOrigin)
-    ) {
+    if (typeof window !== 'undefined' && window.location.origin === liveAppOrigin) {
       setIsLiveOriginReachable(true);
       return;
     }
     let cancelled = false;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1800);
-    fetch('/api/health', { method: 'GET', signal: controller.signal })
+    fetch(`${liveAppOrigin}/api/health`, { method: 'GET', signal: controller.signal })
       .then((res) => {
         const contentType = res.headers.get('content-type') || '';
         if (!cancelled) {
@@ -654,12 +658,16 @@ export default function ShareInvitationModal({
   }, [isOpen, canSwitchToLiveOrigin, liveAppOrigin]);
 
   const [shareDomainMode, setShareDomainMode] = useState<'auto' | 'preview' | 'vercel'>('auto');
+  const defaultAutoDomain =
+    !isDevOrLocalHost && isLiveOriginReachable && Boolean(liveAppOrigin)
+      ? 'preview'
+      : getDefaultShareDomain();
   const resolvedShareDomain: 'preview' | 'vercel' =
     shareDomainMode === 'vercel'
       ? 'vercel'
-      : (shareDomainMode === 'preview' || isLiveOriginReachable) && Boolean(liveAppOrigin)
+      : shareDomainMode === 'preview' && isLiveOriginReachable && Boolean(liveAppOrigin)
       ? 'preview'
-      : 'vercel';
+      : defaultAutoDomain;
   const selectedDomainOrigin =
     resolvedShareDomain === 'preview' && liveAppOrigin ? liveAppOrigin : runtimeVercelOrigin;
   const targetShareLang = 'kh';
@@ -826,22 +834,33 @@ export default function ShareInvitationModal({
     targetUrl: string = fullUrl,
     originToUse: string = selectedDomainOrigin
   ): Promise<string> => {
+    void flushActiveInvitationToCloud(true).catch(() => {});
+
+    const cached = getCachedShortUrl(targetUrl, originToUse);
+    if (cached && /\/s\/[a-zA-Z0-9_-]+(?:\?|$)/.test(cached)) {
+      if (targetUrl === fullUrl) {
+        setShortUrlState({ targetUrl: fullUrl, shortUrl: cached });
+      }
+      return cached;
+    }
+
     const withTimeout = <T,>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
       Promise.race([
         promise,
         new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
       ]);
 
-    const [, resolvedShort] = await Promise.all([
-      withTimeout(flushActiveInvitationToCloud(true), 4500, undefined),
-      withTimeout(shortenUrl(targetUrl, originToUse).catch(() => ''), 3000, ''),
-    ]);
+    const resolvedShort = await withTimeout(
+      shortenUrl(targetUrl, originToUse).catch(() => ''),
+      3200,
+      ''
+    );
 
-    const cached = getCachedShortUrl(targetUrl, originToUse);
+    const latestCached = getCachedShortUrl(targetUrl, originToUse);
     const validShort =
       resolvedShort && /\/s\/[a-zA-Z0-9_-]+(?:\?|$)/.test(resolvedShort)
         ? resolvedShort
-        : cached;
+        : latestCached;
 
     if (validShort && targetUrl === fullUrl) {
       setShortUrlState({ targetUrl: fullUrl, shortUrl: validShort });
@@ -985,9 +1004,11 @@ export default function ShareInvitationModal({
       (typeof window !== 'undefined' &&
       window.location.origin &&
       !window.location.origin.includes('localhost') &&
-      !window.location.origin.includes('127.0.0.1')
-        ? window.location.origin.replace('ais-dev-', 'ais-pre-')
-        : PUBLIC_APP_URL);
+      !window.location.origin.includes('127.0.0.1') &&
+      !window.location.origin.includes('ais-dev-') &&
+      !window.location.origin.includes('ais-pre-')
+        ? window.location.origin
+        : runtimeVercelOrigin);
 
     const meta = buildInvitationMeta({
       event: {
@@ -1084,10 +1105,25 @@ Your presence will make our day truly special! 🙏✨`;
     const immediateLink = shortUrl || getCachedShortUrl(fullUrl, selectedDomainOrigin) || fullUrl;
     const syncCopied = copyTextSync(immediateLink);
 
+    if (shortUrl || getCachedShortUrl(fullUrl, selectedDomainOrigin)) {
+      void flushActiveInvitationToCloud(true).catch(() => {});
+      const ok = syncCopied || (await copyTextReliably(immediateLink));
+      if (ok) {
+        showCopyToast(
+          language === 'kh'
+            ? `បានចម្លងតំណភ្ជាប់សំបុត្រសម្រាប់ ${displayShareGuest}!`
+            : `Copied invitation link for ${displayShareGuest}!`
+        );
+        setCopiedLink(true);
+        setTimeout(() => setCopiedLink(false), 2000);
+      }
+      return;
+    }
+
     setCopyingAction('link');
     try {
       const finalLink = await resolveFreshShareLink(fullUrl, selectedDomainOrigin);
-      const copied = finalLink !== immediateLink || !syncCopied ? await copyTextReliably(finalLink) : syncCopied;
+      const copied = finalLink !== immediateLink ? await copyTextReliably(finalLink) : syncCopied;
       if (copied || syncCopied) {
         showCopyToast(
           language === 'kh'
@@ -1104,15 +1140,33 @@ Your presence will make our day truly special! 🙏✨`;
 
   const handleCopyMessage = async () => {
     if (copyingAction) return;
-    const immediateLink = shortUrl || getCachedShortUrl(fullUrl, selectedDomainOrigin) || fullUrl;
+    const cachedLink = shortUrl || getCachedShortUrl(fullUrl, selectedDomainOrigin);
+    const immediateLink = cachedLink || fullUrl;
     const immediateMessage = buildShareMessage(immediateLink);
     const syncCopied = copyTextSync(immediateMessage);
+
+    if (cachedLink) {
+      void flushActiveInvitationToCloud(true).catch(() => {});
+      const ok = syncCopied || (await copyTextReliably(immediateMessage));
+      if (ok) {
+        setCopiedMessage(true);
+        showCopyToast(
+          language === 'kh'
+            ? `បានចម្លងសារអញ្ជើញ និងលីងសម្រាប់ ${displayShareGuest}!`
+            : `Copied invitation message & link for ${displayShareGuest}!`
+        );
+        setTimeout(() => {
+          setCopiedMessage(false);
+        }, 2500);
+      }
+      return;
+    }
 
     setCopyingAction('message');
     try {
       const finalLink = await resolveFreshShareLink(fullUrl, selectedDomainOrigin);
       const finalMessage = buildShareMessage(finalLink);
-      const copied = finalMessage !== immediateMessage || !syncCopied ? await copyTextReliably(finalMessage) : syncCopied;
+      const copied = finalMessage !== immediateMessage ? await copyTextReliably(finalMessage) : syncCopied;
       if (copied || syncCopied) {
         setCopiedMessage(true);
         showCopyToast(

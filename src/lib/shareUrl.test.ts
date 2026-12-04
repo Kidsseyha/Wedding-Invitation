@@ -330,3 +330,27 @@ test('detectThemeFromShareUrl defaults shared viewer links exclusively to white 
   assert.equal(detectThemeFromShareUrl('', { isAdmin: false, pathname: '/' }), null);
 });
 
+test('getPublicShareUrl avoids dead ais-pre/ais-dev/localhost origins and defaults to VERCEL_APP_URL', () => {
+  const originalWindow = (globalThis as any).window;
+  try {
+    (globalThis as any).window = {
+      location: { origin: 'https://ais-dev-hjj7vuznhhxkva5mjjwpax-816970112678.asia-southeast1.run.app' },
+    };
+    const devUrl = new URL(getPublicShareUrl('លោក សុខ', 'u_1__evt', 'engagement'));
+    assert.equal(devUrl.origin, VERCEL_APP_URL);
+
+    (globalThis as any).window = { location: { origin: PUBLIC_APP_URL } };
+    const preUrl = new URL(getPublicShareUrl('លោក សុខ', 'u_1__evt', 'engagement'));
+    assert.equal(preUrl.origin, VERCEL_APP_URL);
+
+    (globalThis as any).window = { location: { origin: 'http://localhost:3000' } };
+    const localUrl = new URL(getPublicShareUrl('លោក សុខ', 'u_1__evt', 'engagement'));
+    assert.equal(localUrl.origin, VERCEL_APP_URL);
+
+    (globalThis as any).window = { location: { origin: 'https://custom-wedding.example.com' } };
+    const customHostUrl = new URL(getPublicShareUrl('លោក សុខ', 'u_1__evt', 'engagement'));
+    assert.equal(customHostUrl.origin, 'https://custom-wedding.example.com');
+  } finally {
+    (globalThis as any).window = originalWindow;
+  }
+});
