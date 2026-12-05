@@ -737,6 +737,8 @@ export default function EnvelopeModal({
               className={`w-full ${
                 isEngagement
                   ? 'max-w-[540px]'
+                  : isModernWedding
+                  ? 'max-w-[480px]'
                   : 'max-w-[400px] sm:max-w-[440px] md:max-w-[480px] lg:max-w-[500px] xl:max-w-[520px]'
               } flex items-center justify-center mx-auto my-auto transition-all duration-300`}
               style={rotationStageHeightPx ? { height: `${rotationStageHeightPx}px` } : undefined}
@@ -755,6 +757,8 @@ export default function EnvelopeModal({
                 className={`w-full ${
                   isEngagement
                     ? 'max-w-[540px]'
+                    : isModernWedding
+                    ? 'max-w-[480px]'
                     : isCompactLandscapePhone && !isQuarterTurn
                     ? 'max-w-[540px]'
                     : 'max-w-[400px] sm:max-w-[440px] md:max-w-[480px] lg:max-w-[500px] xl:max-w-[520px]'
@@ -781,11 +785,20 @@ export default function EnvelopeModal({
                       aspectRatio: '4 / 5',
                       minHeight: 'min(800px, 148.15vw)',
                     }
+                  : isModernWedding
+                  ? {
+                      width: '480px',
+                      maxWidth: '100%',
+                      height: '720px',
+                      minHeight: '720px',
+                    }
                   : undefined
               }
               className={`relative w-full ${
                 isEngagement
                   ? 'max-w-[540px]'
+                  : isModernWedding
+                  ? 'max-w-[480px] h-[720px] min-h-[720px]'
                   : isCompactLandscapePhone && !isQuarterTurn
                   ? 'max-w-[540px]'
                   : 'max-w-[400px] sm:max-w-[440px] md:max-w-[480px] lg:max-w-[500px] xl:max-w-[520px]'
@@ -821,10 +834,15 @@ export default function EnvelopeModal({
                         aspectRatio: '4 / 5',
                         minHeight: 'min(796px, calc(148.15vw - 4px))',
                       }
+                    : isModernWedding
+                    ? {
+                        height: '100%',
+                        minHeight: '716px',
+                      }
                     : undefined
                 }
                 className={`relative rounded-[22px] sm:rounded-[30px] overflow-hidden ${
-                  isEngagement
+                  isEngagement || isModernWedding
                     ? 'w-full h-full'
                     : isCompactLandscapePhone && !isQuarterTurn
                     ? 'min-h-[420px] sm:min-h-[480px]'
