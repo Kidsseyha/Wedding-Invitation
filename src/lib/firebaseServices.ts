@@ -49,6 +49,8 @@ import {
   fetchEventFromFirestoreRest,
   saveEventToFirestoreRest,
   isFirestoreWriteQuotaExhausted,
+  isFirestoreReadQuotaExhausted,
+  markFirestoreReadQuotaExhausted,
 } from '../utils/shareMeta';
 
 const USER_DATABASES_COLLECTION = 'user_databases';
@@ -856,8 +858,16 @@ export async function fetchEventFromFirebase(
   };
 
   const readDocFast = async (ref: ReturnType<typeof doc>): Promise<WeddingEvent | null> => {
-    if (isFirestoreKnownUnavailable()) return null;
-    const effectiveFsTimeout = Math.min(branchTimeoutMs, options?.forceServer ? 1800 : 1800);
+    if (isFirestoreKnownUnavailable() || isFirestoreReadQuotaExhausted()) return null;
+    const effectiveFsTimeout = Math.min(branchTimeoutMs, options?.forceServer ? 1500 : 1500);
+    const onFsCatch = (err: unknown) => {
+      const msg = String((err as any)?.message || (err as any)?.code || err || '');
+      if (/resource-exhausted|quota|429/i.test(msg)) {
+        markFirestoreReadQuotaExhausted(120_000);
+        markFirestoreUnavailable(120_000);
+      }
+      return null;
+    };
     if (options?.forceServer) {
       let docResponded = false;
       const serverRes = await raceWithTimeout(
@@ -868,14 +878,14 @@ export async function fetchEventFromFirebase(
             markFirestoreAvailable();
             return snap.exists() ? (rehydrateEventPortraitFields(snap.data() as WeddingEvent) as WeddingEvent) : null;
           })
-          .catch(() => null),
+          .catch(onFsCatch),
         effectiveFsTimeout,
         null as WeddingEvent | null
       );
       if (serverRes.value) {
         return serverRes.value;
       }
-      if (!docResponded && !isFirestoreKnownUnavailable()) {
+      if (!docResponded && !isFirestoreKnownUnavailable() && !isFirestoreReadQuotaExhausted()) {
         const fallbackRes = await raceWithTimeout(
           getDoc(ref)
             .then((snap) => {
@@ -883,8 +893,8 @@ export async function fetchEventFromFirebase(
               markFirestoreAvailable();
               return snap.exists() ? (rehydrateEventPortraitFields(snap.data() as WeddingEvent) as WeddingEvent) : null;
             })
-            .catch(() => null),
-          Math.min(branchTimeoutMs, 600),
+            .catch(onFsCatch),
+          Math.min(branchTimeoutMs, 450),
           null as WeddingEvent | null
         );
         return fallbackRes.value;
@@ -899,14 +909,15 @@ export async function fetchEventFromFirebase(
           markFirestoreAvailable();
           return snap.exists() ? (rehydrateEventPortraitFields(snap.data() as WeddingEvent) as WeddingEvent) : null;
         })
-        .catch(() => null),
+        .catch(onFsCatch),
       effectiveFsTimeout,
       null as WeddingEvent | null
     );
     return res.value;
   };
 
-  const skipFirestoreReads = IS_FIRESTORE_WRITE_DISABLED || isFirestoreKnownUnavailable();
+  const skipFirestoreReads =
+    IS_FIRESTORE_WRITE_DISABLED || isFirestoreKnownUnavailable() || isFirestoreReadQuotaExhausted();
 
   const scopedFsPromise: Promise<WeddingEvent | null> =
     !skipFirestoreReads && targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE
@@ -918,10 +929,8 @@ export async function fetchEventFromFirebase(
           const candidateScopedIds = Array.from(
             new Set([
               targetId,
-              ...(preset
-                ? [preset.sampleEvent?.id, preset.id]
-                    .filter((cid): cid is string => Boolean(cid) && cid !== strippedTarget)
-                    .map((cid) => getScopedEventId(cid, targetDbId))
+              ...(preset && preset.sampleEvent?.id && preset.sampleEvent.id !== strippedTarget
+                ? [getScopedEventId(preset.sampleEvent.id, targetDbId)]
                 : []),
             ])
           );
@@ -984,19 +993,32 @@ export async function fetchEventFromFirebase(
             }
           }
 
-          // Cross-origin fallback to live preview server when running on external static/serverless domain (e.g. Vercel)
-          const liveBackendOrigin = 'https://ais-pre-hjj7vuznhhxkva5mjjwpax-816970112678.asia-southeast1.run.app';
-          if (
-            typeof window !== 'undefined' &&
-            window.location.origin !== liveBackendOrigin &&
-            !window.location.origin.includes('ais-dev-')
-          ) {
-            const liveRes = await fetch(`${liveBackendOrigin}${queryPath}`, fetchOpts);
-            if (liveRes.ok) {
-              const liveJson = await liveRes.json();
-              if (liveJson?.success && liveJson.event && liveJson.source !== 'preset' && isBelongingToTargetOwner(liveJson.event)) {
-                serverResponded = true;
-                return liveJson.event as WeddingEvent;
+          // Only attempt cross-origin fallback if local /api/event failed to respond at all
+          if (!serverResponded) {
+            const liveBackendOrigin = 'https://ais-pre-hjj7vuznhhxkva5mjjwpax-816970112678.asia-southeast1.run.app';
+            if (
+              typeof window !== 'undefined' &&
+              window.location.origin !== liveBackendOrigin &&
+              !window.location.origin.includes('ais-dev-')
+            ) {
+              const liveController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+              const liveTimer = liveController ? setTimeout(() => liveController.abort(), 900) : null;
+              try {
+                const liveRes = await fetch(`${liveBackendOrigin}${queryPath}`, {
+                  ...fetchOpts,
+                  ...(liveController ? { signal: liveController.signal } : {}),
+                });
+                if (liveRes.ok) {
+                  const liveJson = await liveRes.json();
+                  if (liveJson?.success && liveJson.event && liveJson.source !== 'preset' && isBelongingToTargetOwner(liveJson.event)) {
+                    serverResponded = true;
+                    return liveJson.event as WeddingEvent;
+                  }
+                }
+              } catch {
+                // ignore cross-origin fallback errors
+              } finally {
+                if (liveTimer !== null) clearTimeout(liveTimer);
               }
             }
           }
@@ -1011,63 +1033,73 @@ export async function fetchEventFromFirebase(
       })().then(considerFastResult)
     : Promise.resolve(null);
 
-  const firestoreRestPromise: Promise<WeddingEvent | null> = firebaseConfig.projectId
-    ? (async () => {
-        try {
-          const strippedTarget = stripScopedEventId(targetId);
-          const preset =
-            findTemplatePreset(strippedTarget) ||
-            (options?.templateType ? findTemplatePreset(options.templateType) : undefined);
-          const candidateIds = Array.from(
-            new Set([
-              targetId,
-              ...(preset && targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE
-                ? [preset.sampleEvent?.id, preset.id]
-                    .filter((cid): cid is string => Boolean(cid) && cid !== strippedTarget)
-                    .map((cid) => getScopedEventId(cid, targetDbId))
-                : []),
-            ])
-          );
-          const docs = await Promise.all(
-            candidateIds.map((cid) =>
-              fetchEventFromFirestoreRest({
-                projectId: firebaseConfig.projectId,
-                databaseId: firebaseConfig.firestoreDatabaseId,
-                apiKey: firebaseConfig.apiKey,
-                eventId: cid,
-                ownerId: targetDbId,
-                ownerEmail: options?.ownerEmail,
-                timeoutMs: Math.min(branchTimeoutMs, 1400),
-              }).then((d) => {
-                const candidate = d as unknown as WeddingEvent | null;
-                return candidate && isBelongingToTargetOwner(candidate) ? candidate : null;
-              })
-            )
-          );
-          const picked = pickNewestDatabaseEvent<WeddingEvent>(docs);
-          if (picked) {
-            firestoreResponded = true;
+  const firestoreRestPromise: Promise<WeddingEvent | null> =
+    firebaseConfig.projectId && !isFirestoreReadQuotaExhausted()
+      ? (async () => {
+          try {
+            const strippedTarget = stripScopedEventId(targetId);
+            const preset =
+              findTemplatePreset(strippedTarget) ||
+              (options?.templateType ? findTemplatePreset(options.templateType) : undefined);
+            const candidateIds = Array.from(
+              new Set([
+                targetId,
+                ...(preset &&
+                targetDbId &&
+                targetDbId !== GUEST_PUBLIC_SCOPE &&
+                preset.sampleEvent?.id &&
+                preset.sampleEvent.id !== strippedTarget
+                  ? [getScopedEventId(preset.sampleEvent.id, targetDbId)]
+                  : []),
+              ])
+            );
+            const docs = await Promise.all(
+              candidateIds.map((cid) =>
+                fetchEventFromFirestoreRest({
+                  projectId: firebaseConfig.projectId,
+                  databaseId: firebaseConfig.firestoreDatabaseId,
+                  apiKey: firebaseConfig.apiKey,
+                  eventId: cid,
+                  ownerId: targetDbId,
+                  ownerEmail: options?.ownerEmail,
+                  timeoutMs: Math.min(branchTimeoutMs, 1100),
+                }).then((d) => {
+                  const candidate = d as unknown as WeddingEvent | null;
+                  return candidate && isBelongingToTargetOwner(candidate) ? candidate : null;
+                })
+              )
+            );
+            const picked = pickNewestDatabaseEvent<WeddingEvent>(docs);
+            if (picked) {
+              firestoreResponded = true;
+            }
+            return picked;
+          } catch {
+            return null;
           }
-          return picked;
-        } catch {
-          return null;
-        }
-      })().then(considerFastResult)
-    : Promise.resolve(null);
+        })().then(considerFastResult)
+      : Promise.resolve(null);
 
   const [apiDoc, restFsDoc] = await Promise.all([serverApiPromise, firestoreRestPromise]);
   let scopedDoc: WeddingEvent | null = null;
   let topDoc: WeddingEvent | null = null;
 
-  if (apiDoc || restFsDoc) {
+  if (skipFirestoreReads || isFirestoreReadQuotaExhausted()) {
+    [scopedDoc, topDoc] = [null, null];
+  } else if (apiDoc || restFsDoc) {
     const fsRace = await raceWithTimeout(
       Promise.all([scopedFsPromise, topFsPromise]),
-      options?.forceServer ? Math.min(branchTimeoutMs, 1500) : 180,
+      120,
       [null, null] as [WeddingEvent | null, WeddingEvent | null]
     );
     [scopedDoc, topDoc] = fsRace.value;
   } else {
-    [scopedDoc, topDoc] = await Promise.all([scopedFsPromise, topFsPromise]);
+    const fsRace = await raceWithTimeout(
+      Promise.all([scopedFsPromise, topFsPromise]),
+      Math.min(branchTimeoutMs, 1200),
+      [null, null] as [WeddingEvent | null, WeddingEvent | null]
+    );
+    [scopedDoc, topDoc] = fsRace.value;
   }
 
   options?.onSourceResolved?.({
@@ -1230,11 +1262,27 @@ export async function fetchUserTemplatesFromFirebase(
     return [] as WeddingEvent[];
   })();
 
-  const skipFsTemplates = IS_FIRESTORE_WRITE_DISABLED || isFirestoreKnownUnavailable();
-  const fsTemplateTimeoutMs = Math.min(Math.max(timeoutMs, 2200), 4000);
+  const skipFsTemplates =
+    IS_FIRESTORE_WRITE_DISABLED || isFirestoreKnownUnavailable() || isFirestoreReadQuotaExhausted();
+  const fsTemplateTimeoutMs = Math.min(Math.max(timeoutMs, 1400), 2500);
+
+  const onDocsQueryCatch = (err: unknown) => {
+    const msg = String((err as any)?.message || (err as any)?.code || err || '');
+    if (/resource-exhausted|quota|429/i.test(msg)) {
+      markFirestoreReadQuotaExhausted(120_000);
+      markFirestoreUnavailable(120_000);
+    }
+    return null;
+  };
 
   const runDocsQuery = <T>(q: Parameters<typeof getDocs>[0]) =>
-    forceServer ? getDocsFromServer(q as any).catch(() => getDocs(q as any)) : getDocs(q as any);
+    forceServer
+      ? getDocsFromServer(q as any).catch((err) => {
+          onDocsQueryCatch(err);
+          if (isFirestoreReadQuotaExhausted()) return Promise.reject(err);
+          return getDocs(q as any);
+        })
+      : getDocs(q as any);
 
   const subFsPromise: Promise<WeddingEvent[]> =
     !skipFsTemplates && targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE
@@ -1255,7 +1303,10 @@ export async function fetchUserTemplatesFromFirebase(
               });
               return list;
             })
-            .catch(() => [] as WeddingEvent[]),
+            .catch((err) => {
+              onDocsQueryCatch(err);
+              return [] as WeddingEvent[];
+            }),
           fsTemplateTimeoutMs,
           [] as WeddingEvent[]
         ).then((r) => r.value)
@@ -1275,19 +1326,24 @@ export async function fetchUserTemplatesFromFirebase(
               });
               return list;
             })
-            .catch(() => [] as WeddingEvent[]),
+            .catch((err) => {
+              onDocsQueryCatch(err);
+              return [] as WeddingEvent[];
+            }),
           fsTemplateTimeoutMs,
           [] as WeddingEvent[]
         ).then((r) => r.value)
       : Promise.resolve([]);
 
   const directPresetDocsPromise: Promise<WeddingEvent[]> =
-    targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE && firebaseConfig.projectId
+    !isFirestoreReadQuotaExhausted() &&
+    targetDbId &&
+    targetDbId !== GUEST_PUBLIC_SCOPE &&
+    firebaseConfig.projectId
       ? (() => {
           const baseIds = new Set<string>();
           for (const preset of EVENT_PRESETS) {
             if (preset.sampleEvent?.id) baseIds.add(preset.sampleEvent.id);
-            if (preset.id) baseIds.add(preset.id);
           }
           for (const extraId of options?.extraEventIds || []) {
             if (extraId && typeof extraId === 'string') {
@@ -1308,7 +1364,7 @@ export async function fetchUserTemplatesFromFirebase(
                   eventId: scopedId,
                   ownerId: targetDbId,
                   ownerEmail: options?.ownerEmail,
-                  timeoutMs: Math.min(fsTemplateTimeoutMs, 2600),
+                  timeoutMs: Math.min(fsTemplateTimeoutMs, 1100),
                 });
                 if (
                   docEvt &&
@@ -1326,12 +1382,17 @@ export async function fetchUserTemplatesFromFirebase(
         })()
       : Promise.resolve([]);
 
-  const [restList, subList, topList, directList] = await Promise.all([
-    restPromise,
-    subFsPromise,
-    topFsPromise,
-    directPresetDocsPromise,
-  ]);
+  const [restList, directList] = await Promise.all([restPromise, directPresetDocsPromise]);
+  let subList: WeddingEvent[] = [];
+  let topList: WeddingEvent[] = [];
+  if (!skipFsTemplates && !isFirestoreReadQuotaExhausted()) {
+    const fsRace = await raceWithTimeout(
+      Promise.all([subFsPromise, topFsPromise]),
+      restList.length > 0 || directList.length > 0 ? 120 : Math.min(fsTemplateTimeoutMs, 1100),
+      [[], []] as [WeddingEvent[], WeddingEvent[]]
+    );
+    [subList, topList] = fsRace.value;
+  }
 
   for (const rawEvt of [...directList, ...topList, ...subList, ...restList]) {
     const evt = rehydrateEventPortraitFields(rawEvt) || rawEvt;

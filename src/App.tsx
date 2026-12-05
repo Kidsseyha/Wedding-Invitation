@@ -1642,19 +1642,20 @@ export default function App() {
         lastSavedAtRef.current = Math.max(forceFromDb ? 0 : lastSavedAtRef.current, resolvedMs);
         setEvent(sanitized);
 
-        if (!isFromShareLink) {
-          try {
-            const strippedSanitizedId = stripScopedEventId(sanitized.id || DEFAULT_PRESET_EVENT_ID);
-            const rawBaseId = sanitized.templateId || strippedSanitizedId;
-            const serialized = JSON.stringify(sanitized);
+        const cacheScopeId = !isFromShareLink ? scopeId : targetOwnerFilter || scopeId;
+        try {
+          const strippedSanitizedId = stripScopedEventId(sanitized.id || DEFAULT_PRESET_EVENT_ID);
+          const rawBaseId = sanitized.templateId || strippedSanitizedId;
+          const serialized = JSON.stringify(sanitized);
+          localStorage.setItem(getUserStorageKey(`wedding_template_saved_${sanitized.id}`, cacheScopeId), serialized);
+          if (strippedSanitizedId && strippedSanitizedId !== sanitized.id) {
+            localStorage.setItem(getUserStorageKey(`wedding_template_saved_${strippedSanitizedId}`, cacheScopeId), serialized);
+          }
+          if (rawBaseId && rawBaseId !== sanitized.id && rawBaseId !== strippedSanitizedId) {
+            localStorage.setItem(getUserStorageKey(`wedding_template_saved_${rawBaseId}`, cacheScopeId), serialized);
+          }
+          if (!isFromShareLink) {
             localStorage.setItem(getUserStorageKey('wedding_custom_event_data', scopeId), serialized);
-            localStorage.setItem(getUserStorageKey(`wedding_template_saved_${sanitized.id}`, scopeId), serialized);
-            if (strippedSanitizedId && strippedSanitizedId !== sanitized.id) {
-              localStorage.setItem(getUserStorageKey(`wedding_template_saved_${strippedSanitizedId}`, scopeId), serialized);
-            }
-            if (rawBaseId && rawBaseId !== sanitized.id && rawBaseId !== strippedSanitizedId) {
-              localStorage.setItem(getUserStorageKey(`wedding_template_saved_${rawBaseId}`, scopeId), serialized);
-            }
             localStorage.setItem(getUserStorageKey('wedding_last_active_template_id', scopeId), sanitized.id);
             if (sanitized.eventType) {
               localStorage.setItem(getUserStorageKey(`wedding_template_type_${sanitized.eventType}`, scopeId), serialized);
@@ -1663,14 +1664,34 @@ export default function App() {
             if (sanitized.config) {
               localStorage.setItem(getUserStorageKey('wedding_last_custom_design_config', scopeId), JSON.stringify(sanitized.config));
             }
-          } catch {}
-        }
+          }
+        } catch {}
       };
 
       const ownerEmailQuery =
         activeUserScope.isAuthenticated && !isFromShareLink && activeUserScope.ownerEmail
           ? `&ownerEmail=${encodeURIComponent(activeUserScope.ownerEmail)}`
           : '';
+
+      const templateRefreshScope = !isFromShareLink ? scopeId : targetOwnerFilter || scopeId;
+      const extraEventIds: string[] = [];
+      try {
+        const custRaw = localStorage.getItem(getUserStorageKey('wedding_custom_templates', templateRefreshScope));
+        const parsedCust = custRaw ? JSON.parse(custRaw) : [];
+        if (Array.isArray(parsedCust)) {
+          for (const c of parsedCust) {
+            if (c?.id) extraEventIds.push(String(c.id));
+          }
+        }
+      } catch {}
+
+      // Start fetching all saved templates concurrently with the active event check for faster reload
+      const templatesPromise = fetchUserTemplatesFromFirebase(templateRefreshScope, {
+        forceServer: true,
+        timeoutMs: forceFromDb ? 2400 : 1800,
+        extraEventIds,
+        ownerEmail: !isFromShareLink ? activeUserScope.ownerEmail || undefined : undefined,
+      }).catch(() => [] as WeddingEvent[]);
 
       const checkResult = await checkDatabasesAndFetchEvent(fetchId, targetOwnerFilter || undefined, {
         templateType: templateTypeHint || undefined,
@@ -1679,7 +1700,7 @@ export default function App() {
           : targetOwnerFilter
           ? undefined
           : event.ownerEmail || undefined,
-        timeoutMs: forceFromDb ? 3200 : 2200,
+        timeoutMs: forceFromDb ? 2400 : 1800,
         onFastResult: (fastEvt) => {
           const fastMs = getEventTimestampMs(fastEvt);
           if (dbAppliedMs > 0 && fastMs > 0 && fastMs < dbAppliedMs) {
@@ -1728,7 +1749,7 @@ export default function App() {
         const legacyEvent = await fetchEventFromFirebase(`event_${authUser.uid}`, undefined, {
           includeServerApi: true,
           forceServer: true,
-          timeoutMs: 1500,
+          timeoutMs: 1200,
         });
         if (
           legacyEvent &&
@@ -1746,11 +1767,11 @@ export default function App() {
 
       if (dbEvent) {
         applyDbEvent(dbEvent);
-      } else if (!isFromShareLink) {
+      } else {
         try {
           const localSavedRaw =
-            localStorage.getItem(getUserStorageKey(`wedding_template_saved_${fetchId}`, scopeId)) ||
-            localStorage.getItem(getUserStorageKey(`wedding_template_saved_${strippedTargetId}`, scopeId));
+            localStorage.getItem(getUserStorageKey(`wedding_template_saved_${fetchId}`, templateRefreshScope)) ||
+            localStorage.getItem(getUserStorageKey(`wedding_template_saved_${strippedTargetId}`, templateRefreshScope));
           if (localSavedRaw) {
             const parsedSaved = JSON.parse(localSavedRaw) as WeddingEvent;
             if (parsedSaved && isMatchingRefreshCategory(parsedSaved)) {
@@ -1761,108 +1782,92 @@ export default function App() {
       }
 
       // Sync all saved invitation templates from database into per-template localStorage caches
-      if (!isFromShareLink) {
+      try {
+        const templates = await templatesPromise;
+        const delRaw = localStorage.getItem(getUserStorageKey('wedding_deleted_preset_ids', templateRefreshScope));
+        const deletedSet = new Set<string>(delRaw ? JSON.parse(delRaw) : []);
+        const customTemplatesMap = new Map<string, WeddingEvent>();
         try {
-          const extraEventIds: string[] = [];
-          try {
-            const custRaw = localStorage.getItem(getUserStorageKey('wedding_custom_templates', scopeId));
-            const parsedCust = custRaw ? JSON.parse(custRaw) : [];
-            if (Array.isArray(parsedCust)) {
-              for (const c of parsedCust) {
-                if (c?.id) extraEventIds.push(String(c.id));
-              }
+          const custRaw = localStorage.getItem(getUserStorageKey('wedding_custom_templates', templateRefreshScope));
+          const parsedCust = custRaw ? JSON.parse(custRaw) : [];
+          if (Array.isArray(parsedCust)) {
+            for (const c of parsedCust) {
+              if (c?.id && !deletedSet.has(c.id)) customTemplatesMap.set(c.id, c);
             }
-          } catch {}
-
-          const templates = await fetchUserTemplatesFromFirebase(scopeId, {
-            forceServer: true,
-            timeoutMs: forceFromDb ? 3200 : 2500,
-            extraEventIds,
-            ownerEmail: activeUserScope.ownerEmail || undefined,
-          }).catch(() => [] as WeddingEvent[]);
-
-          const delRaw = localStorage.getItem(getUserStorageKey('wedding_deleted_preset_ids', scopeId));
-          const deletedSet = new Set<string>(delRaw ? JSON.parse(delRaw) : []);
-          const customTemplatesMap = new Map<string, WeddingEvent>();
-          try {
-            const custRaw = localStorage.getItem(getUserStorageKey('wedding_custom_templates', scopeId));
-            const parsedCust = custRaw ? JSON.parse(custRaw) : [];
-            if (Array.isArray(parsedCust)) {
-              for (const c of parsedCust) {
-                if (c?.id && !deletedSet.has(c.id)) customTemplatesMap.set(c.id, c);
-              }
-            }
-          } catch {}
-
-          for (const tpl of templates) {
-            if (!tpl?.id || !isOwnedByRefreshScope(tpl)) continue;
-            try {
-              const sanitizedTpl = sanitizeWeddingEvent({
-                ...tpl,
-                ...(scopeId && scopeId !== GUEST_PUBLIC_SCOPE ? { ownerId: tpl.ownerId || scopeId } : {}),
-              });
-              const canonicalScopedId =
-                scopeId && scopeId !== GUEST_PUBLIC_SCOPE
-                  ? getScopedEventId(sanitizedTpl.id, scopeId)
-                  : sanitizedTpl.id;
-              const strippedId = stripScopedEventId(canonicalScopedId);
-              const matchedPreset =
-                (strippedId ? findTemplatePreset(strippedId) : undefined) ||
-                (sanitizedTpl.templateId ? findTemplatePreset(stripScopedEventId(sanitizedTpl.templateId)) : undefined);
-              const sampleId = matchedPreset?.sampleEvent?.id || strippedId;
-              const presetId = sanitizedTpl.templateId || matchedPreset?.id || '';
-              const normalizedTpl: WeddingEvent = {
-                ...sanitizedTpl,
-                id: canonicalScopedId,
-                ...(presetId ? { templateId: presetId } : {}),
-                ...(matchedPreset?.type && !sanitizedTpl.eventType ? { eventType: matchedPreset.type } : {}),
-              };
-              const serializedTpl = JSON.stringify(normalizedTpl);
-              const templateKeys = Array.from(
-                new Set(
-                  [
-                    canonicalScopedId ? getUserStorageKey(`wedding_template_saved_${canonicalScopedId}`, scopeId) : '',
-                    strippedId ? getUserStorageKey(`wedding_template_saved_${strippedId}`, scopeId) : '',
-                    sampleId ? getUserStorageKey(`wedding_template_saved_${sampleId}`, scopeId) : '',
-                    sampleId && scopeId && scopeId !== GUEST_PUBLIC_SCOPE
-                      ? getUserStorageKey(`wedding_template_saved_${getScopedEventId(sampleId, scopeId)}`, scopeId)
-                      : '',
-                    presetId ? getUserStorageKey(`wedding_template_saved_${presetId}`, scopeId) : '',
-                  ].filter(Boolean)
-                )
-              );
-              for (const tk of templateKeys) {
-                try {
-                  localStorage.setItem(tk, serializedTpl);
-                } catch {}
-              }
-              if (
-                (canonicalScopedId.includes('custom-event-') || presetId.includes('custom-event-')) &&
-                !deletedSet.has(canonicalScopedId)
-              ) {
-                customTemplatesMap.set(canonicalScopedId, normalizedTpl);
-              }
-              // If the primary active template fetch returned null or an older record, apply the matching template from fetchUserTemplatesFromFirebase
-              if (
-                isMatchingRefreshCategory(normalizedTpl) &&
-                (!dbEvent || getEventTimestampMs(normalizedTpl) > getEventTimestampMs(dbEvent))
-              ) {
-                dbEvent = normalizedTpl;
-                applyDbEvent(normalizedTpl);
-              }
-            } catch {}
-          }
-
-          if (customTemplatesMap.size > 0) {
-            try {
-              localStorage.setItem(
-                getUserStorageKey('wedding_custom_templates', scopeId),
-                JSON.stringify(Array.from(customTemplatesMap.values()))
-              );
-            } catch {}
           }
         } catch {}
-      }
+
+        for (const tpl of templates) {
+          if (!tpl?.id || !isOwnedByRefreshScope(tpl)) continue;
+          try {
+            const sanitizedTpl = sanitizeWeddingEvent({
+              ...tpl,
+              ...(templateRefreshScope && templateRefreshScope !== GUEST_PUBLIC_SCOPE
+                ? { ownerId: tpl.ownerId || templateRefreshScope }
+                : {}),
+            });
+            const canonicalScopedId =
+              templateRefreshScope && templateRefreshScope !== GUEST_PUBLIC_SCOPE
+                ? getScopedEventId(sanitizedTpl.id, templateRefreshScope)
+                : sanitizedTpl.id;
+            const strippedId = stripScopedEventId(canonicalScopedId);
+            const matchedPreset =
+              (strippedId ? findTemplatePreset(strippedId) : undefined) ||
+              (sanitizedTpl.templateId ? findTemplatePreset(stripScopedEventId(sanitizedTpl.templateId)) : undefined);
+            const sampleId = matchedPreset?.sampleEvent?.id || strippedId;
+            const presetId = sanitizedTpl.templateId || matchedPreset?.id || '';
+            const normalizedTpl: WeddingEvent = {
+              ...sanitizedTpl,
+              id: canonicalScopedId,
+              ...(presetId ? { templateId: presetId } : {}),
+              ...(matchedPreset?.type && !sanitizedTpl.eventType ? { eventType: matchedPreset.type } : {}),
+            };
+            const serializedTpl = JSON.stringify(normalizedTpl);
+            const templateKeys = Array.from(
+              new Set(
+                [
+                  canonicalScopedId ? getUserStorageKey(`wedding_template_saved_${canonicalScopedId}`, templateRefreshScope) : '',
+                  strippedId ? getUserStorageKey(`wedding_template_saved_${strippedId}`, templateRefreshScope) : '',
+                  sampleId ? getUserStorageKey(`wedding_template_saved_${sampleId}`, templateRefreshScope) : '',
+                  sampleId && templateRefreshScope && templateRefreshScope !== GUEST_PUBLIC_SCOPE
+                    ? getUserStorageKey(`wedding_template_saved_${getScopedEventId(sampleId, templateRefreshScope)}`, templateRefreshScope)
+                    : '',
+                  presetId ? getUserStorageKey(`wedding_template_saved_${presetId}`, templateRefreshScope) : '',
+                ].filter(Boolean)
+              )
+            );
+            for (const tk of templateKeys) {
+              try {
+                localStorage.setItem(tk, serializedTpl);
+              } catch {}
+            }
+            if (
+              !isFromShareLink &&
+              (canonicalScopedId.includes('custom-event-') || presetId.includes('custom-event-')) &&
+              !deletedSet.has(canonicalScopedId)
+            ) {
+              customTemplatesMap.set(canonicalScopedId, normalizedTpl);
+            }
+            // If the primary active template fetch returned null or an older record, apply the matching template from fetchUserTemplatesFromFirebase
+            if (
+              isMatchingRefreshCategory(normalizedTpl) &&
+              (!dbEvent || getEventTimestampMs(normalizedTpl) > getEventTimestampMs(dbEvent))
+            ) {
+              dbEvent = normalizedTpl;
+              applyDbEvent(normalizedTpl);
+            }
+          } catch {}
+        }
+
+        if (!isFromShareLink && customTemplatesMap.size > 0) {
+          try {
+            localStorage.setItem(
+              getUserStorageKey('wedding_custom_templates', templateRefreshScope),
+              JSON.stringify(Array.from(customTemplatesMap.values()))
+            );
+          } catch {}
+        }
+      } catch {}
 
       // Trigger fresh wishes, guests, and user database sync with resolved eventId & ownerId
       if (typeof window !== 'undefined') {

@@ -1357,6 +1357,7 @@ app.delete('/api/guests', (req, res) => {
 
 // Get Event by ID, Type, or ownerId (strictly isolated across per-user DBs)
 app.get('/api/event', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
   const eventId = (req.query.id as string | undefined)?.trim();
   const eventType = (req.query.type as string | undefined)?.trim();
   const tplHint = (req.query.tpl as string | undefined)?.trim();
@@ -1519,6 +1520,7 @@ app.get('/api/event', async (req, res) => {
 
 // List all saved template IDs on server (strictly isolated per user DB)
 app.get('/api/templates', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
   const ownerId = (req.query.ownerId as string | undefined)?.trim();
   const ownerEmail = (req.query.ownerEmail as string | undefined)?.trim();
   const forceRefresh = Boolean(req.query._t || req.query.force === '1' || req.query.force === 'true');
@@ -1930,6 +1932,22 @@ app.post('/api/event', (req, res) => {
     }
     userDbEvents[`user_${dbId}_default`] = eventData;
     writeUserDbJson(dbId, 'events.json', userDbEvents, true);
+
+    if (dbId === 'u_seyhayoeurn2017_euelkq') {
+      const globalEvents = getSavedEvents();
+      const strippedId = stripScopedEventId(eventId);
+      const publicCopy: Record<string, any> = {
+        ...eventData,
+        id: strippedId,
+      };
+      delete publicCopy.ownerId;
+      delete publicCopy.ownerEmail;
+      globalEvents[strippedId] = publicCopy;
+      if (eventType && !strippedId.toLowerCase().includes('modern') && !strippedId.toLowerCase().includes('mw001')) {
+        globalEvents[`type_${eventType}`] = publicCopy;
+      }
+      saveEvents(globalEvents);
+    }
 
     // Lightweight profile metadata & eventCount update without re-reading unrelated files
     const existingProfile = readUserDbJson<Partial<UserDatabaseRecord>>(dbId, 'profile.json', {});

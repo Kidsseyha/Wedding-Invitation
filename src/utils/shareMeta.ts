@@ -933,8 +933,18 @@ export function parseFirestoreDocumentFields(fields: Record<string, any> | undef
 }
 
 const firestoreRestMissingCache = new Map<string, number>();
+let firestoreReadQuotaExhaustedUntil = 0;
+
+export function isFirestoreReadQuotaExhausted(): boolean {
+  return Date.now() < firestoreReadQuotaExhaustedUntil;
+}
+
+export function markFirestoreReadQuotaExhausted(ttlMs = 120_000): void {
+  firestoreReadQuotaExhaustedUntil = Date.now() + ttlMs;
+}
 
 function isFirestoreRestTemporarilyMissing(projectId: string, dbSegment: string): boolean {
+  if (isFirestoreReadQuotaExhausted()) return true;
   const key = `${projectId}::${dbSegment}`;
   const until = firestoreRestMissingCache.get(key);
   if (!until) return false;
@@ -980,6 +990,10 @@ export async function fetchEventFromFirestoreRest(options: {
     try {
       let res = await fetch(endpoint, { signal: controller.signal });
       if (!res.ok) {
+        if (res.status === 429) {
+          markFirestoreReadQuotaExhausted(120_000);
+          return null;
+        }
         let primaryErr = '';
         if (res.status === 404) {
           primaryErr = await res.text().catch(() => '');
@@ -995,6 +1009,9 @@ export async function fetchEventFromFirestoreRest(options: {
           if (fallbackRes.ok) {
             res = fallbackRes;
           } else {
+            if (fallbackRes.status === 429) {
+              markFirestoreReadQuotaExhausted(120_000);
+            }
             markFirestoreRestMissing(projectId, dbSegment);
             return null;
           }
@@ -1017,19 +1034,25 @@ export async function fetchEventFromFirestoreRest(options: {
     }
   };
 
-  const scopedPromise =
-    targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE
-      ? fetchDocAtPath(`user_databases/${encodeURIComponent(targetDbId)}/events/${encodeURIComponent(eventId)}`)
-      : Promise.resolve(null);
-  const topPromise = fetchDocAtPath(`events/${encodeURIComponent(eventId)}`);
+  if (targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE) {
+    const scopedDoc = await fetchDocAtPath(
+      `user_databases/${encodeURIComponent(targetDbId)}/events/${encodeURIComponent(eventId)}`
+    );
+    if (scopedDoc) {
+      return scopedDoc;
+    }
+    if (isFirestoreReadQuotaExhausted()) {
+      return null;
+    }
+  }
 
-  const [scopedDoc, topDoc] = await Promise.all([scopedPromise, topPromise]);
+  const topDoc = await fetchDocAtPath(`events/${encodeURIComponent(eventId)}`);
   const validTopDoc =
     topDoc && targetDbId && targetDbId !== GUEST_PUBLIC_SCOPE && topDoc.ownerId && topDoc.ownerId !== targetDbId
       ? null
       : topDoc;
 
-  return pickNewestDatabaseEvent([scopedDoc, validTopDoc]);
+  return validTopDoc;
 }
 
 export async function fetchShortLinkFromFirestoreRest(options: {
@@ -1055,6 +1078,10 @@ export async function fetchShortLinkFromFirestoreRest(options: {
   try {
     let res = await fetch(endpoint, { signal: controller.signal });
     if (!res.ok) {
+      if (res.status === 429) {
+        markFirestoreReadQuotaExhausted(120_000);
+        return null;
+      }
       let primaryErr = '';
       if (res.status === 404) {
         primaryErr = await res.text().catch(() => '');
@@ -1070,6 +1097,9 @@ export async function fetchShortLinkFromFirestoreRest(options: {
         if (fallbackRes.ok) {
           res = fallbackRes;
         } else {
+          if (fallbackRes.status === 429) {
+            markFirestoreReadQuotaExhausted(120_000);
+          }
           markFirestoreRestMissing(projectId, dbSegment);
           return null;
         }

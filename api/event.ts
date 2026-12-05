@@ -1,41 +1,4 @@
-import * as fs from 'fs';
-import * as path from 'path';
-import { findTemplatePreset } from '../src/data/eventTemplates.js';
-import { stripScopedEventId } from '../src/lib/userScope.js';
-import {
-  fetchEventFromFirestoreRest,
-  normalizeCategoryString,
-} from '../src/utils/shareMeta.js';
-
-interface FirebaseRuntimeConfig {
-  projectId: string;
-  firestoreDatabaseId: string;
-  apiKey?: string;
-}
-
-function loadFirebaseConfig(): FirebaseRuntimeConfig {
-  const fallback: FirebaseRuntimeConfig = {
-    projectId: process.env.VITE_FIREBASE_PROJECT_ID || 'wedding-invitation-0007',
-    firestoreDatabaseId:
-      process.env.VITE_FIREBASE_DATABASE_ID ||
-      'ai-studio-invitationonline-6145d4e3-f054-4b92-8181-aa9c53ee300a',
-    apiKey: process.env.VITE_FIREBASE_API_KEY || undefined,
-  };
-  try {
-    const configPath = path.join(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
-      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-      return {
-        projectId: parsed.projectId || fallback.projectId,
-        firestoreDatabaseId: parsed.firestoreDatabaseId || fallback.firestoreDatabaseId,
-        apiKey: parsed.apiKey || fallback.apiKey,
-      };
-    }
-  } catch {
-    // ignore and use fallback
-  }
-  return fallback;
-}
+import { resolveVercelEvent, saveVercelEventRecord } from '../src/lib/vercelEventStore.js';
 
 interface VercelReq {
   method?: string;
@@ -46,7 +9,9 @@ interface VercelReq {
 
 interface VercelRes {
   status: (code: number) => VercelRes;
+  setHeader?: (name: string, value: string) => void;
   json: (body: unknown) => void;
+  end?: () => void;
 }
 
 function getParam(params: URLSearchParams, req: VercelReq, key: string): string {
@@ -58,15 +23,30 @@ function getParam(params: URLSearchParams, req: VercelReq, key: string): string 
 }
 
 export default async function handler(req: VercelReq, res: VercelRes) {
+  res.setHeader?.('Access-Control-Allow-Origin', '*');
+  res.setHeader?.('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader?.('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader?.('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+
   const method = (req.method || 'GET').toUpperCase();
+  if (method === 'OPTIONS') {
+    res.status(204);
+    res.end?.();
+    return;
+  }
 
   if (method === 'POST') {
     const eventData = req.body;
     if (!eventData || typeof eventData !== 'object') {
       return res.status(400).json({ success: false, error: 'Invalid event data' });
     }
-    // Primary persistence on Vercel is handled via Firestore client SDK
-    return res.status(200).json({ success: true, event: eventData, storage: 'firestore' });
+    const saved = await saveVercelEventRecord(eventData);
+    return res.status(200).json({
+      success: true,
+      event: saved.event,
+      ownerId: saved.ownerId,
+      storage: saved.firestoreSaved ? 'firestore' : 'runtime',
+    });
   }
 
   if (method === 'DELETE') {
@@ -75,84 +55,30 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     return res.status(200).json({ success: true, deleted: Boolean(eventId), id: eventId });
   }
 
-  const firebaseCfg = loadFirebaseConfig();
   const parsedUrl = new URL(req.url || '/api/event', 'https://localhost');
   const eventId = getParam(parsedUrl.searchParams, req, 'id').trim();
   const ownerId = getParam(parsedUrl.searchParams, req, 'ownerId').trim();
-  const rawType = getParam(parsedUrl.searchParams, req, 'type').trim();
-  const eventType = normalizeCategoryString(rawType) || rawType;
+  const ownerEmail = getParam(parsedUrl.searchParams, req, 'ownerEmail').trim();
+  const tplHint = getParam(parsedUrl.searchParams, req, 'tpl').trim();
+  const rawType = (
+    getParam(parsedUrl.searchParams, req, 'type') || getParam(parsedUrl.searchParams, req, 'category')
+  ).trim();
 
-  if (eventId) {
-    let fbEvent = await fetchEventFromFirestoreRest({
-      projectId: firebaseCfg.projectId,
-      databaseId: firebaseCfg.firestoreDatabaseId,
-      eventId,
-      ownerId: ownerId || undefined,
-      apiKey: firebaseCfg.apiKey,
-    });
-    const strippedId = stripScopedEventId(eventId);
-    const idPreset = findTemplatePreset(strippedId);
-    if (!fbEvent && idPreset) {
-      const effectiveOwner = ownerId || (eventId.includes('__') ? eventId.split('__')[0] : '');
-      if (effectiveOwner) {
-        const candidateIds = Array.from(
-          new Set([idPreset.sampleEvent?.id, idPreset.id].filter((cid): cid is string => Boolean(cid) && cid !== strippedId))
-        );
-        for (const cid of candidateIds) {
-          fbEvent = await fetchEventFromFirestoreRest({
-            projectId: firebaseCfg.projectId,
-            databaseId: firebaseCfg.firestoreDatabaseId,
-            eventId: `${effectiveOwner}__${cid}`,
-            ownerId: effectiveOwner,
-            apiKey: firebaseCfg.apiKey,
-          });
-          if (fbEvent) break;
-        }
-      }
-    }
-    if (fbEvent) {
-      return res.status(200).json({
-        success: true,
-        event: fbEvent,
-        source: 'firestore',
-        requestedId: eventId,
-      });
-    }
-    const preset =
-      idPreset ||
-      (eventType ? findTemplatePreset(eventType) : undefined);
-    if (preset) {
-      return res.status(200).json({
-        success: true,
-        event: preset.sampleEvent,
-        source: 'preset',
-        requestedId: eventId,
-      });
-    }
-    return res.status(200).json({
-      success: true,
-      event: null,
-      source: 'not_found',
-      requestedId: eventId,
-    });
-  }
+  const resolved = await resolveVercelEvent({
+    eventId,
+    eventType: rawType,
+    tplHint,
+    ownerId,
+    ownerEmail,
+    timeoutMs: 1200,
+  });
 
-  if (eventType) {
-    const preset = findTemplatePreset(eventType);
-    if (preset) {
-      return res.status(200).json({
-        success: true,
-        event: preset.sampleEvent,
-        source: 'preset',
-        requestedType: eventType,
-      });
-    }
-  }
-
-  const defaultPreset = findTemplatePreset('wedding');
   return res.status(200).json({
     success: true,
-    event: defaultPreset?.sampleEvent || null,
-    source: 'default',
+    event: resolved.event,
+    source: resolved.source,
+    ...(resolved.ownerId ? { ownerId: resolved.ownerId } : {}),
+    ...(eventId ? { requestedId: eventId } : {}),
+    ...(rawType ? { requestedType: rawType } : {}),
   });
 }

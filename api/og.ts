@@ -10,40 +10,13 @@ import {
 import {
   buildInvitationMeta,
   injectMetaIntoHtml,
-  fetchEventFromFirestoreRest,
   fetchShortLinkFromFirestoreRest,
   normalizeCategoryString,
 } from '../src/utils/shareMeta.js';
-
-interface FirebaseRuntimeConfig {
-  projectId: string;
-  firestoreDatabaseId: string;
-  apiKey?: string;
-}
-
-function loadFirebaseConfig(): FirebaseRuntimeConfig {
-  const fallback: FirebaseRuntimeConfig = {
-    projectId: process.env.VITE_FIREBASE_PROJECT_ID || 'wedding-invitation-0007',
-    firestoreDatabaseId:
-      process.env.VITE_FIREBASE_DATABASE_ID ||
-      'ai-studio-invitationonline-6145d4e3-f054-4b92-8181-aa9c53ee300a',
-    apiKey: process.env.VITE_FIREBASE_API_KEY || undefined,
-  };
-  try {
-    const configPath = path.join(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
-      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-      return {
-        projectId: parsed.projectId || fallback.projectId,
-        firestoreDatabaseId: parsed.firestoreDatabaseId || fallback.firestoreDatabaseId,
-        apiKey: parsed.apiKey || fallback.apiKey,
-      };
-    }
-  } catch {
-    // ignore file read errors and use fallback
-  }
-  return fallback;
-}
+import {
+  loadVercelFirebaseConfig,
+  resolveVercelEvent,
+} from '../src/lib/vercelEventStore.js';
 
 interface VercelReq {
   url?: string;
@@ -73,7 +46,7 @@ function getQueryParam(params: URLSearchParams, req: VercelReq, key: string): st
 
 export default async function handler(req: VercelReq, res: VercelRes) {
   try {
-    const firebaseCfg = loadFirebaseConfig();
+    const firebaseCfg = loadVercelFirebaseConfig();
     const host = getHeader(req, 'x-forwarded-host') || getHeader(req, 'host') || 'wedding-invitation-inky-kappa.vercel.app';
     const proto = getHeader(req, 'x-forwarded-proto') || 'https';
     const origin = `${proto.split(',')[0].trim()}://${host.split(',')[0].trim()}`;
@@ -151,6 +124,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
     const eventId = getQueryParam(params, req, 'id').trim();
     const ownerId = getQueryParam(params, req, 'ownerId').trim();
+    const ownerEmail = getQueryParam(params, req, 'ownerEmail').trim();
     const tplHint = getQueryParam(params, req, 'tpl').trim();
     const rawType = (getQueryParam(params, req, 'type') || getQueryParam(params, req, 'category')).trim();
     const rawGuest = (
@@ -163,47 +137,15 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     const guestName = decodeKhmerQueryValue(rawGuest);
 
     const eventType = normalizeCategoryString(rawType);
-    let targetEvent: any = null;
-
-    if (eventId) {
-      targetEvent = await fetchEventFromFirestoreRest({
-        projectId: firebaseCfg.projectId,
-        databaseId: firebaseCfg.firestoreDatabaseId,
-        eventId,
-        ownerId: ownerId || undefined,
-        apiKey: firebaseCfg.apiKey,
-      });
-    }
-
-    if (!targetEvent && (eventId || tplHint)) {
-      const strippedId = eventId ? stripScopedEventId(eventId) : '';
-      const idPreset =
-        (strippedId ? findTemplatePreset(strippedId) : undefined) ||
-        (tplHint ? findTemplatePreset(stripScopedEventId(tplHint)) : undefined);
-      const effectiveOwner = ownerId || (eventId.includes('__') ? eventId.split('__')[0] : '');
-      if (idPreset && effectiveOwner) {
-        const candidateIds = Array.from(
-          new Set(
-            [idPreset.sampleEvent?.id, idPreset.id, tplHint ? stripScopedEventId(tplHint) : ''].filter(
-              (cid): cid is string => Boolean(cid) && cid !== strippedId
-            )
-          )
-        );
-        for (const cid of candidateIds) {
-          targetEvent = await fetchEventFromFirestoreRest({
-            projectId: firebaseCfg.projectId,
-            databaseId: firebaseCfg.firestoreDatabaseId,
-            eventId: `${effectiveOwner}__${cid}`,
-            ownerId: effectiveOwner,
-            apiKey: firebaseCfg.apiKey,
-          });
-          if (targetEvent) break;
-        }
-      }
-      if (!targetEvent && idPreset && (!eventType || idPreset.type === eventType)) {
-        targetEvent = idPreset.sampleEvent;
-      }
-    }
+    const resolvedEvt = await resolveVercelEvent({
+      eventId,
+      eventType: rawType,
+      tplHint,
+      ownerId,
+      ownerEmail,
+      timeoutMs: 1200,
+    });
+    let targetEvent: any = resolvedEvt.event;
 
     if (eventType) {
       const loadedCat = targetEvent
