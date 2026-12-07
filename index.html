@@ -135,7 +135,7 @@
               phrase: 'ក្នុងពិធីមង្គលការរវាង រ៉ូ ម៉ាឡេ & អួម វល្ខ័ក',
               date: 'ថ្ងៃសុក្រ ទី២៥ ខែកញ្ញា ឆ្នាំ២០២៦',
               location: 'សាលមហោស្រពវិមានសិរីមង្គល់ (ចំការដូង)',
-              image: '/assets/images/white_arch_columns_wedding_cover_1790394461049.jpg'
+              image: '/api/og-image?id=cmgrawhnk0003le0434762j7n&type=wedding&tpl=preset-wedding'
             },
             modernWedding: {
               defaultId: 'modern-wedding-mw001',
@@ -153,7 +153,7 @@
               phrase: 'ក្នុងពិធីភ្ជាប់ពាក្យ ចាន់ សុខា & ហេង ចិន្តា',
               date: 'ថ្ងៃអាទិត្យ ទី១៨ ខែតុលា ឆ្នាំ២០២៦',
               location: 'គេហដ្ឋានខាងស្រី (បុរីប៉េងហួត បឹងស្នោ)',
-              image: '/assets/aistudio/image_6e49a03a.png'
+              image: '/api/og-image?id=engagement-cm001&type=engagement&tpl=preset-engagement'
             },
             housewarming: {
               defaultId: 'housewarming-hm001',
@@ -171,7 +171,7 @@
               phrase: 'ក្នុងពិធីខួបកំណើត លោក កែវ ពិសិដ្ឋ',
               date: 'ថ្ងៃសៅរ៍ ទី១២ ខែធ្នូ ឆ្នាំ២០២៦',
               location: 'ភោជនីយដ្ឋាន សួនមនោរម្យ (កោះពេជ្រ)',
-              image: 'https://images.unsplash.com/photo-1513151233558-d860c5398176?q=80&w=1200&auto=format&fit=crop'
+              image: '/assets/aistudio/birthday_video_gatefold_cover.jpg'
             },
             anniversary: {
               defaultId: 'anniversary-an001',
@@ -234,12 +234,50 @@
             );
           }
 
-          function isContaminatedModernImage(url, isMod) {
-            if (!isMod || !url || typeof url !== 'string') return false;
+          function isDefaultStockCover(url) {
+            if (!url || typeof url !== 'string') return false;
             return (
-              (url.length === 207551 && url.indexOf('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/4QBiRXhpZ') === 0) ||
-              (url.length === 22519 && url.indexOf('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQ') === 0)
+              isWeddingCoverUrl(url) ||
+              url.indexOf('photo-1513151233558') !== -1 ||
+              url.indexOf('image_6e49a03a.png') !== -1
             );
+          }
+
+          function isContaminatedCategoryImage(url, category, isMod) {
+            if (!url || typeof url !== 'string') return false;
+            // 1) 207,551-byte Traditional Khmer Wedding couple portrait bled onto non-Traditional templates
+            if (
+              (category !== 'wedding' || isMod) &&
+              url.length === 207551 &&
+              url.indexOf('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/4QBiRXhpZ') === 0
+            ) {
+              return true;
+            }
+            // 2) 22,519-byte generic floral background bled onto Modern Wedding
+            if (
+              isMod &&
+              url.length === 22519 &&
+              url.indexOf('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQ') === 0
+            ) {
+              return true;
+            }
+            // 3) 118,563-byte Engagement couple portrait ("ពិធីភ្ជាប់ពាក្យ") bled onto non-Engagement templates (e.g. Birthday)
+            if (
+              category !== 'engagement' &&
+              url.length === 118563 &&
+              url.indexOf('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKC') === 0
+            ) {
+              return true;
+            }
+            // 4) 94,847-byte old pastel balloon background on Birthday
+            if (
+              category === 'birthday' &&
+              url.length === 94847 &&
+              url.indexOf('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/4QB0RXhpZgAATU0AKgAAAAgABQEaA') === 0
+            ) {
+              return true;
+            }
+            return false;
           }
 
           function isValidImageCandidate(val) {
@@ -422,7 +460,8 @@
               if (!isValidImageCandidate(cUrl)) continue;
               var trimmedUrl = String(cUrl).trim();
               if ((cat !== 'wedding' || isModern) && isWeddingCoverUrl(trimmedUrl)) continue;
-              if (isContaminatedModernImage(trimmedUrl, isModern)) continue;
+              if (isContaminatedCategoryImage(trimmedUrl, cat, isModern)) continue;
+              if (isDefaultStockCover(trimmedUrl)) continue;
               candidateImg = trimmedUrl;
               break;
             }

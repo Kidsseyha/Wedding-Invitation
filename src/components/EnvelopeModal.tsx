@@ -408,8 +408,59 @@ export default function EnvelopeModal({
         ? (invitationSubtitleEn?.trim() || invitationTitleEn?.trim() || (isBirthday ? 'Cordially Invited to Birthday Party' : 'Cordially Invited to Housewarming Blessing'))
         : (invitationSubtitleEn?.trim() || 'Cordially Invited'));
 
+  const activeCategory = isAnniversary
+    ? 'anniversary'
+    : isBirthday
+    ? 'birthday'
+    : isEngagement
+    ? 'engagement'
+    : isHousewarming
+    ? 'housewarming'
+    : 'wedding';
+
+  const isContaminatedForCategory = (url?: string | null): boolean => {
+    if (!url || typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    // 207,551-byte Traditional Khmer Wedding couple portrait bled onto non-Traditional templates
+    if (
+      (activeCategory !== 'wedding' || isModernWedding) &&
+      trimmed.length === 207551 &&
+      trimmed.startsWith('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/4QBiRXhpZ')
+    ) {
+      return true;
+    }
+    // 22,519-byte generic floral background bled onto Modern Wedding
+    if (
+      isModernWedding &&
+      trimmed.length === 22519 &&
+      trimmed.startsWith('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQ')
+    ) {
+      return true;
+    }
+    // 118,563-byte Engagement couple portrait ("ពិធីភ្ជាប់ពាក្យ") bled onto non-Engagement templates (e.g. Birthday)
+    if (
+      activeCategory !== 'engagement' &&
+      trimmed.length === 118563 &&
+      trimmed.startsWith('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKC')
+    ) {
+      return true;
+    }
+    // 94,847-byte legacy pastel balloon background on Birthday
+    if (
+      activeCategory === 'birthday' &&
+      trimmed.length === 94847 &&
+      trimmed.startsWith('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/4QB0RXhpZgAATU0AKgAAAAgABQEaA')
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   const resolvedPortraitCandidate = [eventImage, eventData?.image, eventData?.config?.image, eventData?.cover_image].find(
-    (u) => typeof u === 'string' && !['', 'none', 'null', 'undefined', 'false'].includes(u.trim().toLowerCase())
+    (u) =>
+      typeof u === 'string' &&
+      !['', 'none', 'null', 'undefined', 'false'].includes(u.trim().toLowerCase()) &&
+      !isContaminatedForCategory(u)
   ) || '';
   const hasCustomMainPortrait =
     Boolean(resolvedPortraitCandidate) &&
@@ -420,14 +471,17 @@ export default function EnvelopeModal({
     !resolvedPortraitCandidate.includes('photo-1519741497674') &&
     !resolvedPortraitCandidate.includes('image_6e49a03a.png') &&
     !resolvedPortraitCandidate.includes('khmer_housewarming_villa_emblem') &&
-    !resolvedPortraitCandidate.includes('khmer_anniversary_story_emblem');
+    !resolvedPortraitCandidate.includes('khmer_anniversary_story_emblem') &&
+    !resolvedPortraitCandidate.includes('birthday_video_gatefold_cover') &&
+    !resolvedPortraitCandidate.includes('birthday_video_arch_frame');
 
   const hasExplicitCoverBg =
     Boolean(coverBackground) &&
     !coverBackground!.includes('free-background') &&
     !coverBackground!.includes('default') &&
     !coverBackground!.includes('white_arch_columns') &&
-    !coverBackground!.includes('image_6e49a03a.png');
+    !coverBackground!.includes('image_6e49a03a.png') &&
+    !isContaminatedForCategory(coverBackground);
 
   const activeCoverBg = isAnniversary
     ? (coverBackground && !coverBackground.includes('unsplash.com') && !coverBackground.includes('free-background') && !coverBackground.includes('default') ? coverBackground : khmerAnnivSilkBg)
@@ -1395,10 +1449,7 @@ export default function EnvelopeModal({
                           {/* Celebrant Portrait / Birthday Cake Cameo Inside the Laurel Ring */}
                           <div className="relative w-15 h-15 sm:w-16 sm:h-16 rounded-full overflow-hidden border border-[#c5a267] shadow-[0_4px_12px_rgba(78,54,32,0.18)] bg-[#fdfaf3]">
                             {(() => {
-                              const hasBirthdayPortrait =
-                                Boolean(resolvedPortraitCandidate) &&
-                                !resolvedPortraitCandidate.includes('free-background') &&
-                                !resolvedPortraitCandidate.includes('default');
+                              const hasBirthdayPortrait = hasCustomMainPortrait;
                               return (
                                 <img
                                   src={hasBirthdayPortrait ? resolvedPortraitCandidate : '/assets/images/real_birthday_cake.jpg'}

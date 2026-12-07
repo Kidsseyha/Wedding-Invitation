@@ -309,8 +309,16 @@ export async function resolveVercelEvent(params: {
     return { event: defaultPreset?.sampleEvent || null, source: 'default', ownerId: dbId };
   }
 
-  // Unauthenticated / public / unscoped lookup: check saved_events.json + Firestore REST
+  // Unauthenticated / public / unscoped lookup: check saved_events.json + PRIMARY_OWNER_DB_ID + Firestore REST
   const globalEvents = readVercelGlobalEvents();
+  const primaryOwnerEvents = readVercelUserDbEvents(PRIMARY_OWNER_DB_ID);
+  const primaryDiskFound = findUserDbEvent(primaryOwnerEvents, {
+    eventId,
+    eventType,
+    dbId: PRIMARY_OWNER_DB_ID,
+    tplHint,
+  });
+
   let publicDiskFound: Record<string, any> | null = null;
 
   if (eventId) {
@@ -352,19 +360,36 @@ export async function resolveVercelEvent(params: {
   let publicRemoteFound: Record<string, any> | null = null;
   if (firebaseCfg.projectId && !isFirestoreReadQuotaExhausted()) {
     const publicTargetId = eventId || preset?.sampleEvent?.id || DEFAULT_PRESET_EVENT_ID;
-    const fsDoc = await fetchEventFromFirestoreRest({
-      projectId: firebaseCfg.projectId,
-      databaseId: firebaseCfg.firestoreDatabaseId,
-      apiKey: firebaseCfg.apiKey,
-      eventId: publicTargetId,
-      timeoutMs,
-    }).catch(() => null);
-    if (fsDoc && shouldIncludePublicRecord(fsDoc)) {
-      publicRemoteFound = fsDoc;
-    }
+    const primaryScopedTargetId = getScopedEventId(publicTargetId, PRIMARY_OWNER_DB_ID);
+    const [unscopedFsDoc, primaryFsDoc] = await Promise.all([
+      fetchEventFromFirestoreRest({
+        projectId: firebaseCfg.projectId,
+        databaseId: firebaseCfg.firestoreDatabaseId,
+        apiKey: firebaseCfg.apiKey,
+        eventId: publicTargetId,
+        timeoutMs,
+      }).catch(() => null),
+      fetchEventFromFirestoreRest({
+        projectId: firebaseCfg.projectId,
+        databaseId: firebaseCfg.firestoreDatabaseId,
+        apiKey: firebaseCfg.apiKey,
+        eventId: primaryScopedTargetId,
+        ownerId: PRIMARY_OWNER_DB_ID,
+        timeoutMs,
+      }).catch(() => null),
+    ]);
+    const remoteCandidates = [
+      unscopedFsDoc && shouldIncludePublicRecord(unscopedFsDoc) ? unscopedFsDoc : null,
+      primaryFsDoc && shouldIncludePublicRecord(primaryFsDoc) ? primaryFsDoc : null,
+    ];
+    publicRemoteFound = pickNewestDatabaseEvent(remoteCandidates);
   }
 
-  const winningPublic = pickNewestDatabaseEvent([publicRemoteFound, publicDiskFound]);
+  const winningPublic = pickNewestDatabaseEvent([
+    publicRemoteFound,
+    primaryDiskFound && shouldIncludePublicRecord(primaryDiskFound) ? primaryDiskFound : null,
+    publicDiskFound,
+  ]);
   if (winningPublic) {
     const hydrated = rehydrateEventPortraitFields(winningPublic) || winningPublic;
     return {

@@ -1,6 +1,7 @@
 import { WeddingEvent } from '../types';
 import { WEDDING_EVENT } from '../data/weddingData';
 import { VERIFIED_CATEGORY_COVERS, getCategoryCoverImage, findTemplatePreset } from '../data/eventTemplates';
+import { isContaminatedCategoryImage } from './shareMeta';
 
 export const VERIFIED_WEDDING_COVER = '/assets/images/white_arch_columns_wedding_cover_1790394461049.jpg';
 export const VERIFIED_AUDIO = 'https://focuz-staging-space.sgp1.cdn.digitaloceanspaces.com/plan-essential/template/audio/audio-2.mp3';
@@ -90,8 +91,11 @@ export function sanitizeWeddingEvent(rawEvent: any): WeddingEvent {
     );
   };
 
-  // Prevent traditional wedding couple/arch cover photo from leaking into non-wedding or modern wedding templates
-  if ((resolvedType !== 'wedding' || isModernWedding) && isTradWeddingDefaultCover(sanitizedImage)) {
+  // Prevent traditional wedding couple/arch cover photo or cross-category contaminated base64 images from leaking
+  if (
+    ((resolvedType !== 'wedding' || isModernWedding) && isTradWeddingDefaultCover(sanitizedImage)) ||
+    isContaminatedCategoryImage(sanitizedImage, resolvedType, isModernWedding)
+  ) {
     sanitizedImage = defaultCategoryCover;
   }
 
@@ -146,12 +150,20 @@ export function sanitizeWeddingEvent(rawEvent: any): WeddingEvent {
       String(rawCoverBg).includes('free-background') ||
       String(rawCoverBg).includes('image_6e49a03a.png') ||
       isTradWeddingDefaultCover(rawCoverBg));
+  const isBirthdayLegacyCoverBg =
+    resolvedType === 'birthday' &&
+    (!rawCoverBg ||
+      String(rawCoverBg).includes('photo-1513151233558') ||
+      isTradWeddingDefaultCover(rawCoverBg) ||
+      isContaminatedCategoryImage(String(rawCoverBg), 'birthday', false));
   const sanitizedCoverBg =
     resolvedType === 'anniversary' &&
     (!rawCoverBg || String(rawCoverBg).includes('unsplash.com'))
       ? '/assets/images/khmer_anniversary_silk_bg_1794794578031.jpg'
       : isEngagementGenericCoverBg
       ? '/assets/aistudio/videoframe_449_a8254996.png'
+      : isBirthdayLegacyCoverBg
+      ? '/assets/aistudio/birthday_video_arch_frame.jpg'
       : isModernWedding && isTradWeddingDefaultCover(rawCoverBg)
       ? modernPreset?.config?.cover_background
       : rawCoverBg;

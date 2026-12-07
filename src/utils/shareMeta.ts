@@ -143,6 +143,47 @@ export function isContaminatedModernWeddingImage(url?: string | null, isModern: 
   return false;
 }
 
+/**
+ * Detects cross-template contaminated base64 images across all invitation categories:
+ * - 207,551-byte Traditional Wedding couple portrait on non-Traditional templates
+ * - 22,519-byte generic floral card background on Modern Wedding
+ * - 118,563-byte Engagement couple portrait ("ពិធីភ្ជាប់ពាក្យ") bled onto non-Engagement templates (e.g. Birthday)
+ * - 94,847-byte legacy pastel balloon background on Birthday
+ */
+export function isContaminatedCategoryImage(
+  url?: string | null,
+  category?: InvitationCategory | null,
+  isModern: boolean = false
+): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (isContaminatedModernWeddingImage(trimmed, isModern)) return true;
+  if (
+    category &&
+    category !== 'wedding' &&
+    trimmed.length === 207551 &&
+    trimmed.startsWith('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/4QBiRXhpZ')
+  ) {
+    return true;
+  }
+  if (
+    category &&
+    category !== 'engagement' &&
+    trimmed.length === 118563 &&
+    trimmed.startsWith('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKC')
+  ) {
+    return true;
+  }
+  if (
+    category === 'birthday' &&
+    trimmed.length === 94847 &&
+    trimmed.startsWith('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/4QB0RXhpZgAATU0AKgAAAAgABQEaA')
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function resolveEventCoverImage(event: any, category: InvitationCategory, fallbackCover?: string): string {
   const isModern = category === 'wedding' && isModernWeddingEvent(event);
   const candidates = [
@@ -159,7 +200,7 @@ export function resolveEventCoverImage(event: any, category: InvitationCategory,
     if (isInvalidCoverValue(candidate)) continue;
     const trimmed = String(candidate).trim();
     if ((category !== 'wedding' || isModern) && isWeddingDefaultCoverUrl(trimmed)) continue;
-    if (isContaminatedModernWeddingImage(trimmed, isModern)) continue;
+    if (isContaminatedCategoryImage(trimmed, category, isModern)) continue;
     return trimmed;
   }
   return getCategoryCoverImage(isModern ? 'preset-modern-wedding' : category);
@@ -171,49 +212,70 @@ export function resolveEventCoverImage(event: any, category: InvitationCategory,
  */
 export function rehydrateEventPortraitFields<T extends Record<string, any>>(event: T | null | undefined): T | null {
   if (!event || typeof event !== 'object') return event ?? null;
-  const isModern = isModernWeddingEvent(event);
+  const category = resolveCategoryFromHints({
+    eventType: event.eventType,
+    eventId: event.id,
+    eventName: event.name,
+  });
+  const isModern = category === 'wedding' && isModernWeddingEvent(event);
   const rawCandidates = [event.image, event.config?.image, event.cover_image];
   let primaryCandidate = '';
-  let hadContaminatedModern = false;
+  let hadContaminated = false;
   for (const c of rawCandidates) {
     if (isInvalidCoverValue(c)) continue;
     const trimmed = String(c).trim();
-    if (isContaminatedModernWeddingImage(trimmed, isModern)) {
-      hadContaminatedModern = true;
+    if (isContaminatedCategoryImage(trimmed, category, isModern)) {
+      hadContaminated = true;
       continue;
     }
     primaryCandidate = trimmed;
     break;
   }
 
-  if (!primaryCandidate && hadContaminatedModern && isModern) {
-    primaryCandidate = getCategoryCoverImage('preset-modern-wedding');
+  if (!primaryCandidate && hadContaminated) {
+    primaryCandidate = getCategoryCoverImage(isModern ? 'preset-modern-wedding' : category);
   }
 
-  if (!primaryCandidate) return event;
+  const rawCoverBg = event.config?.cover_background;
+  const hasContaminatedBirthdayBg =
+    category === 'birthday' &&
+    typeof rawCoverBg === 'string' &&
+    isContaminatedCategoryImage(rawCoverBg, 'birthday', false);
+
+  if (!primaryCandidate && !hasContaminatedBirthdayBg) return event;
 
   const needsCoverSync =
-    isInvalidCoverValue(event.cover_image) || isContaminatedModernWeddingImage(event.cover_image, isModern);
+    Boolean(primaryCandidate) &&
+    (isInvalidCoverValue(event.cover_image) || isContaminatedCategoryImage(event.cover_image, category, isModern));
   const needsImageSync =
-    isInvalidCoverValue(event.image) || isContaminatedModernWeddingImage(event.image, isModern);
+    Boolean(primaryCandidate) &&
+    (isInvalidCoverValue(event.image) || isContaminatedCategoryImage(event.image, category, isModern));
   const needsConfigSync =
+    Boolean(primaryCandidate) &&
     event.config &&
     typeof event.config === 'object' &&
-    (isInvalidCoverValue(event.config.image) || isContaminatedModernWeddingImage(event.config.image, isModern));
+    (isInvalidCoverValue(event.config.image) || isContaminatedCategoryImage(event.config.image, category, isModern));
 
-  if (!needsCoverSync && !needsImageSync && !needsConfigSync) {
+  if (!needsCoverSync && !needsImageSync && !needsConfigSync && !hasContaminatedBirthdayBg) {
     return event;
   }
 
   return {
     ...event,
-    image: primaryCandidate,
-    cover_image: primaryCandidate,
+    ...(primaryCandidate
+      ? {
+          image: primaryCandidate,
+          cover_image: primaryCandidate,
+        }
+      : {}),
     ...(event.config && typeof event.config === 'object'
       ? {
           config: {
             ...event.config,
-            image: primaryCandidate,
+            ...(primaryCandidate ? { image: primaryCandidate } : {}),
+            ...(hasContaminatedBirthdayBg
+              ? { cover_background: '/assets/aistudio/birthday_video_arch_frame.jpg' }
+              : {}),
           },
         }
       : {}),
@@ -787,7 +849,7 @@ export function buildInvitationMeta(params: {
     if (isInvalidCoverValue(candidate)) continue;
     const trimmed = String(candidate).trim();
     if ((category !== 'wedding' || isModern) && isWeddingDefaultCoverUrl(trimmed)) continue;
-    if (isContaminatedModernWeddingImage(trimmed, isModern)) continue;
+    if (isContaminatedCategoryImage(trimmed, category, isModern)) continue;
     if (trimmed.startsWith('data:image/')) {
       if (cleanOrigin && resolvedEventId) {
         const qs = new URLSearchParams();
