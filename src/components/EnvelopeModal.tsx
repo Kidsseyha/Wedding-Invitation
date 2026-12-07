@@ -431,6 +431,8 @@ export default function EnvelopeModal({
 
   const activeCoverBg = isAnniversary
     ? (coverBackground && !coverBackground.includes('unsplash.com') && !coverBackground.includes('free-background') && !coverBackground.includes('default') ? coverBackground : khmerAnnivSilkBg)
+    : isBirthday
+    ? (hasExplicitCoverBg && !coverBackground!.includes('photo-1513151233558') ? coverBackground! : '/assets/aistudio/birthday_video_arch_frame.jpg')
     : isHousewarming
     ? (hasExplicitCoverBg ? coverBackground! : khmerNatureBg)
     : isEngagement
@@ -674,8 +676,8 @@ export default function EnvelopeModal({
                   : 'bg-gradient-to-b from-[#1a070d] via-[#2b0b15] to-[#120408]')
               : isBirthday
               ? (theme === 'light'
-                  ? 'bg-gradient-to-b from-[#f4ede1] via-[#faf6ee] to-[#e8decb]'
-                  : 'bg-gradient-to-b from-[#130e18] via-[#1c1524] to-[#0c0910]')
+                  ? 'bg-gradient-to-b from-[#f5efe4] via-[#fbf8f2] to-[#eae0ce]'
+                  : 'bg-gradient-to-b from-[#1a1511] via-[#241c17] to-[#120e0b]')
               : theme === 'light'
               ? 'bg-gradient-to-b from-white via-amber-50 to-white'
               : theme === 'gray'
@@ -684,26 +686,19 @@ export default function EnvelopeModal({
           }`}
         >
           {/* Subtle Background Image Wallpaper with Blur */}
-          {!isBirthday && (
-            <div
-              className={`fixed inset-0 z-0 bg-cover bg-center ${theme === 'light' ? 'opacity-35' : 'opacity-45'} filter blur-[8px] pointer-events-none scale-110 transition-all duration-700`}
-              style={{ backgroundImage: `url(${activeCoverBg})` }}
-            />
-          )}
+          <div
+            className={`fixed inset-0 z-0 bg-cover bg-center ${theme === 'light' ? 'opacity-35' : 'opacity-45'} filter blur-[8px] pointer-events-none scale-110 transition-all duration-700`}
+            style={{ backgroundImage: `url(${activeCoverBg})` }}
+          />
 
-          {/* Warm Candlelight & Stationery Desk Ambient Glow for Birthday Letter */}
+          {/* Warm Ivory-Pearl & Champagne-Gold Ambient Glow for Birthday Gatefold */}
           {isBirthday && (
             <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
               <div
                 className={`absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[520px] rounded-full blur-[120px] ${
                   theme === 'light'
-                    ? 'bg-gradient-to-tr from-[#d4af37]/25 via-[#f3d078]/20 to-[#e11d48]/10'
-                    : 'bg-gradient-to-tr from-[#d4af37]/22 via-[#9d174d]/18 to-[#fde047]/10'
-                }`}
-              />
-              <div
-                className={`absolute bottom-10 left-1/3 w-[380px] h-[380px] rounded-full blur-[100px] ${
-                  theme === 'light' ? 'bg-[#c9972c]/18' : 'bg-[#b45309]/18'
+                    ? 'bg-gradient-to-tr from-[#e2cfa8]/35 via-[#f7eedc]/30 to-[#c9a66b]/20'
+                    : 'bg-gradient-to-tr from-[#c9a66b]/22 via-[#7a562d]/18 to-[#f5e3be]/12'
                 }`}
               />
             </div>
@@ -816,8 +811,8 @@ export default function EnvelopeModal({
               } mx-auto my-auto rounded-[24px] sm:rounded-[32px] p-0.5 transition-shadow duration-500 ${
                 isBirthday
                   ? (theme === 'light'
-                      ? 'bg-gradient-to-b from-[#d4af37]/75 via-[#e5c158]/50 to-[#8a5a19]/75 shadow-[0_26px_65px_rgba(92,61,20,0.24),0_6px_20px_rgba(0,0,0,0.08)]'
-                      : 'bg-gradient-to-b from-[#f3d078]/70 via-[#b48327]/55 to-[#581c34]/80 shadow-[0_28px_70px_rgba(0,0,0,0.85),0_0_40px_rgba(212,175,55,0.2)]')
+                      ? 'bg-gradient-to-b from-[#ede4d3] via-[#d3bc97] to-[#b1905d] shadow-[0_26px_65px_rgba(78,54,32,0.24),0_6px_20px_rgba(0,0,0,0.08)]'
+                      : 'bg-gradient-to-b from-[#e4d3b5]/75 via-[#b5945f]/60 to-[#593e22]/85 shadow-[0_28px_70px_rgba(0,0,0,0.85),0_0_40px_rgba(201,166,107,0.22)]')
                   : isHousewarming
                   ? (theme === 'light'
                       ? 'bg-gradient-to-b from-[#d4af37]/75 via-[#2e6f52]/55 to-[#8a5a10]/75 shadow-[0_24px_60px_rgba(16,59,42,0.22),0_0_32px_rgba(212,175,55,0.18)]'
@@ -863,8 +858,8 @@ export default function EnvelopeModal({
                 } flex flex-col justify-between items-center text-center border backdrop-blur-xl transition-all duration-300 ${
                   isBirthday
                     ? (theme === 'light'
-                        ? 'p-0 border-[#c9972c]/50 shadow-[0_20px_50px_rgba(92,61,20,0.18)] bg-[#e9dcc4]'
-                        : 'p-0 border-[#d4af37]/45 shadow-[0_22px_55px_rgba(0,0,0,0.85)] bg-[#1a1221]')
+                        ? 'p-0 border-[#c9a66b]/55 shadow-[0_20px_50px_rgba(78,54,32,0.18)] bg-[#f7f2e8]'
+                        : 'p-0 border-[#c9a66b]/45 shadow-[0_22px_55px_rgba(0,0,0,0.85)] bg-[#f4ede0]')
                     : isHousewarming
                     ? (theme === 'light'
                         ? 'p-0 border-[#c9972c]/50 shadow-[0_18px_45px_rgba(16,59,42,0.16)] bg-[#f8f5eb]'
@@ -1161,96 +1156,44 @@ export default function EnvelopeModal({
                     </div>
                   )
                 ) : isBirthday ? (
-                  /* Open Envelope & Rising Message Letter Birthday Party Invitation */
+                  /* Video-Inspired 3D Sculpted Ivory Rose, Pearl & Feather Gatefold + Baroque Archway Birthday Invitation */
                   <div
-                    className={`relative z-10 w-full mx-auto my-auto self-center h-full min-h-[560px] sm:min-h-[620px] md:min-h-[660px] flex flex-col justify-between items-center text-center px-2.5 sm:px-5 pt-2.5 sm:pt-3.5 pb-3 sm:pb-4 overflow-hidden rounded-[22px] sm:rounded-[28px] select-none transition-colors duration-300 ${
-                      theme === 'light'
-                        ? 'bg-gradient-to-b from-[#e5d5b7] via-[#dcc7a1] to-[#cbb183] text-[#2b1d0e]'
-                        : 'bg-gradient-to-b from-[#231729] via-[#1b1120] to-[#120b16] text-[#fdf8ee]'
-                    }`}
+                    className="relative z-10 w-full mx-auto my-auto self-center h-full min-h-[600px] sm:min-h-[660px] md:min-h-[700px] flex flex-col justify-between items-center text-center px-3 sm:px-5 pt-2.5 sm:pt-3.5 pb-3.5 sm:pb-4 overflow-hidden rounded-[22px] sm:rounded-[28px] select-none bg-[#f7f2e8] text-[#4e3620]"
                     style={{ perspective: '1200px' }}
                   >
-                    {hasExplicitCoverBg && !coverBackground!.includes('photo-1513151233558') && (
-                      <img
-                        src={coverBackground}
-                        alt=""
-                        aria-hidden="true"
-                        referrerPolicy="no-referrer"
-                        className="pointer-events-none absolute inset-0 z-0 w-full h-full object-cover opacity-25"
-                      />
-                    )}
-
-                    {/* Envelope Interior Gold-Foil Geometric Liner Wall */}
-                    <div
-                      className={`pointer-events-none absolute inset-x-2 top-2 bottom-10 rounded-[20px] border z-0 overflow-hidden ${
-                        theme === 'light'
-                          ? 'bg-[#d8c39e] border-[#b68d40]/45 shadow-inner'
-                          : 'bg-[#170e1c] border-[#d4af37]/30 shadow-inner'
-                      }`}
-                    >
-                      <div
-                        className="absolute inset-0 opacity-25"
-                        style={{
-                          backgroundImage:
-                            'radial-gradient(circle at 50% 20%, rgba(212,175,55,0.45), transparent 65%), repeating-linear-gradient(45deg, rgba(212,175,55,0.16) 0px, rgba(212,175,55,0.16) 1px, transparent 1px, transparent 14px), repeating-linear-gradient(-45deg, rgba(212,175,55,0.16) 0px, rgba(212,175,55,0.16) 1px, transparent 1px, transparent 14px)',
-                        }}
-                      />
-                    </div>
-
-                    {/* 3D Animated Top Open Envelope Flap */}
-                    <motion.div
-                      initial={{ rotateX: 0, opacity: 0.9 }}
-                      animate={
-                        isOpening
-                          ? { rotateX: -178, y: -12, opacity: 0.45 }
-                          : isWaxFlapOpen
-                          ? { rotateX: -25, y: 0, opacity: 0.95 }
-                          : { rotateX: -162, y: 0, opacity: 1 }
+                    {/* Base Layer: 3D Ornate Ivory Rose, Pearl, White Feather & Baroque Arch Frame from Video */}
+                    <img
+                      src={
+                        hasExplicitCoverBg && !coverBackground!.includes('photo-1513151233558')
+                          ? coverBackground!
+                          : '/assets/aistudio/birthday_video_arch_frame.jpg'
                       }
-                      transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-                      style={{ transformOrigin: 'top center', transformStyle: 'preserve-3d' }}
-                      className="pointer-events-none absolute top-0 inset-x-1 h-32 sm:h-36 z-[2]"
-                    >
-                      <svg viewBox="0 0 400 140" preserveAspectRatio="none" className="w-full h-full drop-shadow-[0_8px_18px_rgba(0,0,0,0.22)]">
-                        <defs>
-                          <linearGradient id="bdayEnvelopeFlapGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                            <stop offset="0%" stopColor={theme === 'light' ? '#cfb78e' : '#331f3b'} />
-                            <stop offset="100%" stopColor={theme === 'light' ? '#b89762' : '#1f1226'} />
-                          </linearGradient>
-                        </defs>
-                        <polygon
-                          points="0,0 400,0 200,132"
-                          fill="url(#bdayEnvelopeFlapGrad)"
-                          stroke="#d4af37"
-                          strokeWidth="1.8"
-                          strokeOpacity="0.65"
-                        />
-                        <polygon
-                          points="14,4 386,4 200,122"
-                          fill="none"
-                          stroke="#fde047"
-                          strokeWidth="1"
-                          strokeDasharray="4 3"
-                          strokeOpacity="0.45"
-                        />
-                      </svg>
-                    </motion.div>
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      className="pointer-events-none absolute inset-0 z-0 w-full h-full object-cover object-center"
+                    />
 
-                    {/* Top Utility Controls Bar: Language + Design + Surprise Gift + Letter Fold Preview + Music */}
-                    <div className="relative z-30 w-full flex items-center justify-between px-1.5 pt-0.5 mb-1.5">
+                    {/* Soft Alabaster-Cream Readability Veil Inside the Central Baroque Archway */}
+                    <div
+                      className="pointer-events-none absolute inset-x-[13%] top-[12%] bottom-[10%] z-[1] rounded-t-[180px] rounded-b-[26px]"
+                      style={{
+                        background:
+                          'radial-gradient(ellipse at 50% 48%, rgba(248, 244, 235, 0.88) 0%, rgba(247, 242, 232, 0.72) 64%, rgba(247, 242, 232, 0) 100%)',
+                      }}
+                    />
+
+                    {/* Top Utility Controls Bar: Language + Design + Surprise Gift + Gatefold Seal Preview + Music */}
+                    <div className="relative z-40 w-full flex items-center justify-between px-1 pt-0.5 mb-1">
                       <div className="flex items-center gap-1.5">
                         {onToggleLanguage && (
                           <button
                             type="button"
                             onClick={onToggleLanguage}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-khmer font-bold flex items-center gap-1 shadow-xs backdrop-blur-md border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                              theme === 'light'
-                                ? 'bg-[#fffdf9]/90 hover:bg-white border-[#b68d40]/50 text-[#5c3d14]'
-                                : 'bg-[#25182e]/90 hover:bg-[#31203d] border-[#d4af37]/45 text-[#f7e2ab]'
-                            }`}
+                            className="px-2.5 py-1 rounded-lg text-[11px] font-khmer font-bold flex items-center gap-1 shadow-xs backdrop-blur-md border cursor-pointer transition-colors whitespace-nowrap shrink-0 bg-[#fffdf9]/90 hover:bg-white border-[#b89762]/55 text-[#54381d]"
                             title={language === 'kh' ? 'ប្តូរទៅអង់គ្លេស / Switch to English' : 'Switch to Khmer / ប្តូរទៅខ្មែរ'}
                           >
-                            <Globe className="w-3.5 h-3.5" />
+                            <Globe className="w-3.5 h-3.5 text-[#8c6635]" />
                             <span>{language === 'kh' ? 'ខ្មែរ | EN' : 'EN | ខ្មែរ'}</span>
                           </button>
                         )}
@@ -1258,14 +1201,10 @@ export default function EnvelopeModal({
                           <button
                             type="button"
                             onClick={onOpenDesignTab}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-khmer font-bold flex items-center gap-1 shadow-xs backdrop-blur-md border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                              theme === 'light'
-                                ? 'bg-[#fffdf9]/90 hover:bg-white border-[#b68d40]/50 text-[#5c3d14]'
-                                : 'bg-[#25182e]/90 hover:bg-[#31203d] border-[#d4af37]/45 text-[#f7e2ab]'
-                            }`}
+                            className="px-2.5 py-1 rounded-lg text-[11px] font-khmer font-bold flex items-center gap-1 shadow-xs backdrop-blur-md border cursor-pointer transition-colors whitespace-nowrap shrink-0 bg-[#fffdf9]/90 hover:bg-white border-[#b89762]/55 text-[#54381d]"
                             title={language === 'kh' ? 'កែរចនា' : 'Design'}
                           >
-                            <Palette className="w-3.5 h-3.5 text-[#c9972c]" />
+                            <Palette className="w-3.5 h-3.5 text-[#8c6635]" />
                             <span>{language === 'kh' ? 'កែរចនា' : 'Design'}</span>
                           </button>
                         )}
@@ -1275,13 +1214,9 @@ export default function EnvelopeModal({
                             type="button"
                             onClick={handleGiftClick}
                             title="Click for birthday surprise!"
-                            className={`group flex items-center gap-1 px-2.5 py-1 rounded-lg border transition-all duration-200 shadow-xs hover:scale-105 active:scale-95 cursor-pointer backdrop-blur-md whitespace-nowrap shrink-0 ${
-                              theme === 'light'
-                                ? 'bg-[#fffdf9]/90 border-[#b68d40]/55 text-[#7a4b12] hover:bg-white'
-                                : 'bg-[#25182e]/90 border-[#d4af37]/50 text-[#fde047] hover:bg-[#31203d]'
-                            }`}
+                            className="group flex items-center gap-1 px-2.5 py-1 rounded-lg border transition-all duration-200 shadow-xs hover:scale-105 active:scale-95 cursor-pointer backdrop-blur-md whitespace-nowrap shrink-0 bg-[#fffdf9]/90 border-[#b89762]/55 text-[#54381d] hover:bg-white"
                           >
-                            <Gift className="w-3.5 h-3.5 text-[#d97706] shrink-0" />
+                            <Gift className="w-3.5 h-3.5 text-[#9c6f33] shrink-0" />
                             <span className="text-[11px] font-bold tracking-wide">
                               {language === 'kh' ? 'កាដូ' : 'Gift'}
                             </span>
@@ -1293,13 +1228,13 @@ export default function EnvelopeModal({
                                 initial={{ opacity: 0, y: -10, scale: 0.92 }}
                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                 exit={{ opacity: 0, y: -8, scale: 0.92 }}
-                                className="absolute top-9 left-0 z-40 w-56 p-2.5 rounded-xl bg-gradient-to-b from-[#2b1a10] to-[#1a0f09] text-[#fdf8ee] text-xs font-semibold shadow-xl border border-[#d4af37]/70 text-center"
+                                className="absolute top-9 left-0 z-50 w-56 p-2.5 rounded-xl bg-gradient-to-b from-[#54381d] to-[#3d2814] text-[#fdf8ee] text-xs font-semibold shadow-xl border border-[#d6b782]/70 text-center"
                               >
-                                <div className="flex items-center justify-center gap-1 text-[#fde047] mb-1 font-bold">
+                                <div className="flex items-center justify-center gap-1 text-[#f3dfb8] mb-1 font-bold">
                                   <Sparkles className="w-3.5 h-3.5" />
                                   <span>{language === 'kh' ? 'រីករាយថ្ងៃខួបកំណើត!' : 'Happy Birthday!'}</span>
                                 </div>
-                                <p className="text-[11px] text-[#f5e6c8] leading-snug">
+                                <p className="text-[11px] text-[#f5e8d0] leading-snug">
                                   {language === 'kh'
                                     ? 'សូមជូនពរសុខភាពល្អ សុភមង្គល និងជោគជ័យគ្រប់ភារកិច្ច!'
                                     : 'Wishing you abundant joy, good health, and wonderful success!'}
@@ -1314,18 +1249,14 @@ export default function EnvelopeModal({
                         <button
                           type="button"
                           onClick={() => setIsWaxFlapOpen((prev) => !prev)}
-                          className={`px-2 py-1 rounded-lg text-[10.5px] font-khmer font-semibold flex items-center gap-1 shadow-xs backdrop-blur-md border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                            theme === 'light'
-                              ? 'bg-[#fffdf9]/90 hover:bg-white border-[#b68d40]/50 text-[#5c3d14]'
-                              : 'bg-[#25182e]/90 hover:bg-[#31203d] border-[#d4af37]/45 text-[#f7e2ab]'
-                          }`}
-                          title={language === 'kh' ? 'បត់ ឬ បើកសំបុត្រ' : 'Fold / Unfold Letter'}
+                          className="px-2.5 py-1 rounded-lg text-[10.5px] font-khmer font-semibold flex items-center gap-1 shadow-xs backdrop-blur-md border cursor-pointer transition-colors whitespace-nowrap shrink-0 bg-[#fffdf9]/90 hover:bg-white border-[#b89762]/55 text-[#54381d]"
+                          title={language === 'kh' ? 'បិទ ឬ បើកទ្វារធៀប' : 'Close / Open Gatefold Doors'}
                         >
-                          <MailOpen className="w-3.5 h-3.5 text-[#c9972c]" />
+                          <MailOpen className="w-3.5 h-3.5 text-[#8c6635]" />
                           <span>
                             {isWaxFlapOpen
-                              ? (language === 'kh' ? 'លាតសំបុត្រ' : 'Unfold')
-                              : (language === 'kh' ? 'បត់សំបុត្រ' : 'Fold')}
+                              ? (language === 'kh' ? 'បើកទ្វារធៀប' : 'Open Gatefold')
+                              : (language === 'kh' ? 'មើលគម្របបិទជិត' : 'Seal Cover')}
                           </span>
                         </button>
 
@@ -1340,11 +1271,7 @@ export default function EnvelopeModal({
                                 setIsPlayingMusic(true);
                               }
                             }}
-                            className={`w-7 h-7 rounded-full flex items-center justify-center shadow-xs backdrop-blur-md border cursor-pointer ${
-                              theme === 'light'
-                                ? 'bg-[#fffdf9]/90 hover:bg-white border-[#b68d40]/50 text-[#5c3d14]'
-                                : 'bg-[#25182e]/90 hover:bg-[#31203d] border-[#d4af37]/45 text-[#f7e2ab]'
-                            }`}
+                            className="w-7 h-7 rounded-full flex items-center justify-center shadow-xs backdrop-blur-md border cursor-pointer bg-[#fffdf9]/90 hover:bg-white border-[#b89762]/55 text-[#54381d]"
                             title="Replay Music"
                           >
                             <SkipForward className="w-3.5 h-3.5" />
@@ -1355,10 +1282,8 @@ export default function EnvelopeModal({
                             title={isPlayingMusic ? 'Pause Music' : 'Play Music'}
                             className={`w-7 h-7 rounded-full border transition-all duration-200 cursor-pointer backdrop-blur-md flex items-center justify-center ${
                               isPlayingMusic
-                                ? 'bg-[#d4af37]/25 border-[#d4af37] text-[#b45309] dark:text-[#fde047]'
-                                : theme === 'light'
-                                ? 'bg-[#fffdf9]/90 border-[#b68d40]/50 text-[#5c3d14]'
-                                : 'bg-[#25182e]/90 border-[#d4af37]/45 text-[#f7e2ab]'
+                                ? 'bg-[#54381d] border-[#c9a66b] text-[#f7ebd4]'
+                                : 'bg-[#fffdf9]/90 border-[#b89762]/55 text-[#54381d]'
                             }`}
                           >
                             {isPlayingMusic ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
@@ -1367,80 +1292,176 @@ export default function EnvelopeModal({
                       </div>
                     </div>
 
-                    {/* Rising & Unfolding Message Letter Sheet */}
+                    {/* Interior Baroque Archway Content (Video 00:04–00:17 Layout) */}
                     <motion.div
-                      initial={{ y: 64, scale: 0.93, rotateX: -14, opacity: 0 }}
+                      initial={{ opacity: 0, scale: 0.96, y: 10 }}
                       animate={
                         isOpening
-                          ? { y: -128, scale: 1.04, rotateX: 4, opacity: [1, 1, 0] }
+                          ? { opacity: 0, scale: 1.04, y: -24 }
                           : isWaxFlapOpen
-                          ? { y: 26, scale: 0.95, rotateX: -10, opacity: 0.94 }
-                          : { y: 0, scale: 1, rotateX: 0, opacity: 1 }
+                          ? { opacity: 0.3, scale: 0.97, y: 4 }
+                          : { opacity: 1, scale: 1, y: 0 }
                       }
-                      transition={{
-                        duration: isOpening ? 0.78 : 0.85,
-                        ease: [0.16, 1, 0.3, 1],
-                      }}
-                      style={{ transformOrigin: 'bottom center' }}
-                      className={`relative z-10 w-[96%] mx-auto flex-1 flex flex-col justify-between items-center rounded-t-[18px] rounded-b-[14px] px-3.5 sm:px-6 pt-3.5 sm:pt-4 pb-12 sm:pb-14 border shadow-[0_14px_38px_rgba(0,0,0,0.28)] transition-colors duration-300 ${
-                        theme === 'light'
-                          ? 'bg-gradient-to-b from-[#fffdf9] via-[#fbf7ee] to-[#f4ecdc] border-[#c9972c]/55 text-[#2c1d11]'
-                          : 'bg-gradient-to-b from-[#261c2e] via-[#1f1626] to-[#18111e] border-[#d4af37]/45 text-[#fbf5e8]'
-                      }`}
+                      transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                      className="relative z-10 w-[76%] sm:w-[74%] max-w-[330px] mx-auto flex-1 flex flex-col justify-between items-center pt-7 sm:pt-9 pb-2"
                     >
-                      {/* Inner Stationery Gold Foil Hairline Frame */}
-                      <div
-                        className={`pointer-events-none absolute inset-2 rounded-[13px] border ${
-                          theme === 'light' ? 'border-[#c9972c]/35' : 'border-[#d4af37]/30'
-                        }`}
-                      />
-                      {/* Horizontal Letter Fold Crease Line */}
-                      <div
-                        className={`pointer-events-none absolute inset-x-3 top-[48%] border-t border-dashed ${
-                          theme === 'light' ? 'border-[#b68d40]/25' : 'border-[#d4af37]/20'
-                        }`}
-                      />
+                      {/* Top Section: Celebration Heading & Italic Editorial Invitation Blessing */}
+                      <div className="w-full flex flex-col items-center">
+                        <div className="flex items-center justify-center gap-2 mb-1 opacity-85">
+                          <span className="h-[1px] w-7 bg-gradient-to-r from-transparent to-[#a5814b]" />
+                          <span className="text-[9.5px] uppercase tracking-[0.24em] font-semibold text-[#7d5b32]">
+                            {(anniversaryMilestone?.trim() || anniversaryMilestoneEn?.trim())
+                              ? (language === 'kh'
+                                  ? (anniversaryMilestone?.trim() || anniversaryMilestoneEn?.trim())
+                                  : (anniversaryMilestoneEn?.trim() || anniversaryMilestone?.trim()))
+                              : (language === 'kh' ? 'សិរីសួស្តីពិធីខួបកំណើត' : 'BIRTHDAY CELEBRATION')}
+                          </span>
+                          <span className="h-[1px] w-7 bg-gradient-to-l from-transparent to-[#a5814b]" />
+                        </div>
 
-                      {/* Corner Khmer Royal Filigrees on the Letter Paper */}
-                      <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 opacity-80">
-                        <KhmerCornerKbach position="top-left" className="w-7 h-7 sm:w-8 sm:h-8" color={theme === 'light' ? '#9e7228' : '#e6c678'} />
-                      </div>
-                      <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 opacity-80">
-                        <KhmerCornerKbach position="top-right" className="w-7 h-7 sm:w-8 sm:h-8" color={theme === 'light' ? '#9e7228' : '#e6c678'} />
+                        <ShapedTitleText
+                          text={
+                            language === 'kh'
+                              ? subtitleKh || 'រីករាយពិធីខួបកំណើត'
+                              : subtitleEn || 'Happy Birthday Party'
+                          }
+                          shape={titleTextShape}
+                          color="#4e351e"
+                          fontFamily="'Moul', 'Playfair Display', serif"
+                          className="tracking-wide font-bold font-moul drop-shadow-[0_1px_0_rgba(255,255,255,0.85)]"
+                        />
+
+                        <p
+                          className="mt-1 px-1 text-[11px] sm:text-[11.5px] leading-snug italic text-[#6d4f2f]"
+                          style={{
+                            fontFamily:
+                              language === 'kh'
+                                ? "'Kantumruy Pro', 'Noto Serif Khmer', serif"
+                                : "'Cormorant Garamond', 'Playfair Display', Georgia, serif",
+                          }}
+                        >
+                          {language === 'kh'
+                            ? (invitationMessageKh?.trim() ||
+                                'សូមគោរពអញ្ជើញចូលរួមអបអរសាទរ ក្នុងពិធីខួបកំណើតរបស់')
+                            : (invitationMessageEn?.trim() ||
+                                'Cordially invite you all to the birthday celebration of')}
+                        </p>
                       </div>
 
-                      {/* Letterhead Row: Postmark Dispatch Kicker & Edition Stamp */}
-                      <div
-                        className={`relative z-10 w-full flex items-center justify-between px-3 pb-1.5 border-b text-[10px] tracking-[0.18em] uppercase font-semibold ${
-                          theme === 'light'
-                            ? 'border-[#c9972c]/30 text-[#8a5d1c]'
-                            : 'border-[#d4af37]/25 text-[#e6c678]'
-                        }`}
-                      >
-                        <span>{language === 'kh' ? 'សំបុត្រអញ្ជើញពិសេស' : 'PERSONAL LETTER'}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {(anniversaryMilestone?.trim() || anniversaryMilestoneEn?.trim())
-                            ? (language === 'kh'
-                                ? (anniversaryMilestone?.trim() || anniversaryMilestoneEn?.trim())
-                                : (anniversaryMilestoneEn?.trim() || anniversaryMilestone?.trim()))
-                            : (language === 'kh' ? 'ពិធីខួបកំណើត' : 'BIRTHDAY DISPATCH')}
-                        </span>
+                      {/* Middle Section: Video-Style Golden Botanical Laurel Monogram Ring + Portrait Cameo + Celebrant Name */}
+                      <div className="w-full flex flex-col items-center my-1">
+                        {/* Circular Gold Botanical Laurel Frame with Portrait Cameo */}
+                        <div className="relative w-20 h-20 sm:w-22 sm:h-22 flex items-center justify-center">
+                          <svg
+                            viewBox="0 0 120 120"
+                            className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
+                            aria-hidden="true"
+                          >
+                            {/* Outer & Inner Thin Gold Rings */}
+                            <circle
+                              cx="60"
+                              cy="60"
+                              r="46"
+                              fill="none"
+                              stroke="#b48e54"
+                              strokeWidth="1.4"
+                            />
+                            <circle
+                              cx="60"
+                              cy="60"
+                              r="42"
+                              fill="none"
+                              stroke="#ceb07d"
+                              strokeWidth="0.8"
+                              strokeDasharray="2 2"
+                            />
+                            {/* Bottom-Left Botanical Laurel Leaf Sprig (matching video 00:05) */}
+                            <g fill="#b48e54" opacity="0.9">
+                              <path d="M16,66 C10,58 12,48 18,44 C18,52 17,59 16,66 Z" />
+                              <path d="M21,78 C13,72 13,62 19,57 C20,65 21,71 21,78 Z" />
+                              <path d="M30,89 C21,85 19,75 24,69 C26,76 28,83 30,89 Z" />
+                              <path d="M42,97 C33,95 29,86 33,80 C36,86 39,92 42,97 Z" />
+                            </g>
+                            {/* Top-Right Botanical Laurel Leaf Sprig */}
+                            <g fill="#b48e54" opacity="0.9">
+                              <path d="M104,54 C110,62 108,72 102,76 C102,68 103,61 104,54 Z" />
+                              <path d="M99,42 C107,48 107,58 101,63 C100,55 99,49 99,42 Z" />
+                              <path d="M90,31 C99,35 101,45 96,51 C94,44 92,37 90,31 Z" />
+                              <path d="M78,23 C87,25 91,34 87,40 C84,34 81,28 78,23 Z" />
+                            </g>
+                          </svg>
+
+                          {/* Celebrant Portrait / Birthday Cake Cameo Inside the Laurel Ring */}
+                          <div className="relative w-15 h-15 sm:w-16 sm:h-16 rounded-full overflow-hidden border border-[#c5a267] shadow-[0_4px_12px_rgba(78,54,32,0.18)] bg-[#fdfaf3]">
+                            {(() => {
+                              const hasBirthdayPortrait =
+                                Boolean(resolvedPortraitCandidate) &&
+                                !resolvedPortraitCandidate.includes('free-background') &&
+                                !resolvedPortraitCandidate.includes('default');
+                              return (
+                                <img
+                                  src={hasBirthdayPortrait ? resolvedPortraitCandidate : '/assets/images/real_birthday_cake.jpg'}
+                                  alt={hasBirthdayPortrait ? (singlePerson ? groom : `${groom} Portrait`) : 'Birthday Celebration Cake'}
+                                  referrerPolicy="no-referrer"
+                                  onError={(e) => {
+                                    const target = e.currentTarget;
+                                    if (!target.src.includes('real_birthday_cake')) {
+                                      target.src = '/assets/images/real_birthday_cake.jpg';
+                                    } else {
+                                      target.onerror = null;
+                                      target.style.display = 'none';
+                                    }
+                                  }}
+                                  className="w-full h-full object-cover"
+                                />
+                              );
+                            })()}
+                          </div>
+
+                          <div className="absolute -bottom-0.5 right-1 bg-[#573c22] text-[#f7ebd4] rounded-full p-1 shadow-xs border border-[#d6b782]">
+                            <Cake className="w-2.5 h-2.5" />
+                          </div>
+                        </div>
+
+                        {/* Celebrant Khmer Name (Preserving User Focus Mode Typography: Moul 20px / 50px) & Calligraphic Script Name */}
+                        <div className="flex flex-col items-center text-center mt-0.5">
+                          <span className="sr-only">
+                            {language === 'kh' ? 'ម្ចាស់ពិធីខួបកំណើត' : 'CELEBRATING'}
+                          </span>
+                          {(singlePerson ? groom : (groom || bride)) && (
+                            <span
+                              className="font-bold tracking-wide text-[#4a321b] drop-shadow-[0_1px_0_rgba(255,255,255,0.9)] max-w-[270px] truncate"
+                              style={{
+                                fontFamily: 'Moul',
+                                fontSize: '20px',
+                                lineHeight: '50px',
+                              }}
+                            >
+                              {singlePerson ? groom : (groom || bride)}
+                            </span>
+                          )}
+                          <h2
+                            className="italic font-semibold tracking-wide text-[#5a3d20] -mt-1.5 max-w-[270px] truncate"
+                            style={{
+                              fontFamily: "'Great Vibes', 'Playfair Display', 'Cormorant Garamond', Georgia, serif",
+                              fontSize: 'clamp(1.35rem, 4.8vw, 1.65rem)',
+                              lineHeight: '1.2',
+                            }}
+                          >
+                            {(singlePerson ? (groomEn || groom) : (groomEn || groom)) || 'Samara'}
+                          </h2>
+                        </div>
                       </div>
 
-                      {/* Letter Salutation & Guest Database Dropbox (Addressee Header) */}
-                      <div className="relative z-20 w-full max-w-[310px] sm:max-w-[340px] flex flex-col items-center mt-1.5">
+                      {/* Honored Guest Addressee Plaque & Admin Guest Database Dropbox */}
+                      <div className="relative z-20 w-full flex flex-col items-center my-1">
                         {isAdmin && allowQuickEdit && savedGuestsList.length > 0 && (
-                          <div className="w-full mb-1.5">
+                          <div className="w-full mb-1">
                             <select
                               id="guest-database-dropbox-select"
                               value={savedGuestsList.some((g) => g.name === guestName) ? guestName : ''}
                               onChange={(e) => handleSelectFromDropbox(e.target.value)}
-                              className={`w-full px-3 py-1 rounded-lg font-khmer text-xs border shadow-xs focus:outline-none cursor-pointer ${
-                                theme === 'light'
-                                  ? 'bg-[#fbf6ec] text-[#3d2710] border-[#b68d40]/50'
-                                  : 'bg-[#1a1221] text-[#f7e2ab] border-[#d4af37]/45'
-                              }`}
+                              className="w-full px-2.5 py-1 rounded-lg font-khmer text-[11px] border shadow-xs focus:outline-none cursor-pointer bg-[#fdf9f0]/95 text-[#4a321b] border-[#bda06c]/60"
                             >
                               <option value="" disabled>
                                 {language === 'kh' ? '▼ ជ្រើសរើសឈ្មោះភ្ញៀវពីបញ្ជី (Drop box)...' : '▼ Select Guest from Database (Drop box)...'}
@@ -1459,27 +1480,17 @@ export default function EnvelopeModal({
                           </div>
                         )}
 
-                        <div
-                          className={`w-full px-3 py-1.5 rounded-xl border flex flex-col items-center ${
-                            theme === 'light'
-                              ? 'bg-[#f8f1e2]/90 border-[#c9972c]/40'
-                              : 'bg-[#1a1221]/80 border-[#d4af37]/35'
-                          }`}
-                        >
-                          <span
-                            className={`text-[10px] font-bold tracking-[0.14em] uppercase ${
-                              theme === 'light' ? 'text-[#8a5d1c]' : 'text-[#e6c678]'
-                            }`}
-                          >
-                            {ribbonLabel || (language === 'kh' ? 'សូមគោរពអញ្ជើញ' : 'Dear Honored Guest')}
+                        <div className="w-full px-3 py-1 rounded-xl border border-[#c5a570]/50 bg-[#fbf6ec]/85 backdrop-blur-xs flex flex-col items-center shadow-2xs">
+                          <span className="text-[9.5px] font-bold tracking-[0.16em] uppercase text-[#7d5b32]">
+                            {ribbonLabel || (language === 'kh' ? 'សូមគោរពអញ្ជើញ' : 'HONORED GUEST')}
                           </span>
                           <span
-                            className="font-bold tracking-wide truncate max-w-[250px] sm:max-w-[280px] mt-0.5 text-center border-b border-dotted border-[#c9972c]/50 pb-0.5 px-2"
+                            className="font-bold tracking-wide truncate max-w-[240px] sm:max-w-[260px] text-center"
                             style={{
                               fontFamily: resolvedGuestFontFamily || "'Moul', serif",
-                              fontSize: guestNameFontSize ? `${guestNameFontSize}px` : '14px',
-                              lineHeight: '24px',
-                              color: guestNameColor || (theme === 'light' ? '#5c2d0c' : '#fde047'),
+                              fontSize: guestNameFontSize ? `${guestNameFontSize}px` : '13px',
+                              lineHeight: '22px',
+                              color: guestNameColor || '#4e351e',
                             }}
                           >
                             {guestName && guestName !== 'Your Name'
@@ -1491,203 +1502,55 @@ export default function EnvelopeModal({
                         </div>
                       </div>
 
-                      {/* Letter Main Birthday Headline */}
-                      <div className="relative z-10 flex flex-col items-center justify-center mt-1.5 px-2 w-full">
-                        <ShapedTitleText
-                          text={
-                            language === 'kh'
-                              ? subtitleKh || 'រីករាយពិធីខួបកំណើត'
-                              : subtitleEn || 'HAPPY BIRTHDAY PARTY'
-                          }
-                          shape={titleTextShape}
-                          color={theme === 'light' ? '#7c2d12' : '#fde047'}
-                          fontFamily="'Moul', serif"
-                          className="tracking-wide font-bold font-moul"
-                        />
-                      </div>
-
-                      {/* Celebrant Postage Portrait Cameo & Name Side-by-Side / Centered Stationery Block */}
-                      <div className="relative z-10 flex items-center justify-center gap-3.5 my-1.5 px-2 w-full max-w-[340px]">
-                        {/* Postage-Framed Portrait / Cake Cameo */}
-                        <div
-                          className={`relative group p-1 rounded-xl border shadow-sm shrink-0 -rotate-2 transition-transform duration-300 hover:rotate-0 ${
-                            theme === 'light'
-                              ? 'bg-white border-[#c9972c]/60'
-                              : 'bg-[#2a1e33] border-[#d4af37]/55'
-                          }`}
-                        >
-                          {(() => {
-                            const hasBirthdayPortrait =
-                              Boolean(resolvedPortraitCandidate) &&
-                              !resolvedPortraitCandidate.includes('free-background') &&
-                              !resolvedPortraitCandidate.includes('default');
-                            return (
-                              <img
-                                src={hasBirthdayPortrait ? resolvedPortraitCandidate : '/assets/images/real_birthday_cake.jpg'}
-                                alt={hasBirthdayPortrait ? (singlePerson ? groom : `${groom} Portrait`) : 'Birthday Celebration Cake'}
-                                referrerPolicy="no-referrer"
-                                onError={(e) => {
-                                  const target = e.currentTarget;
-                                  if (!target.src.includes('real_birthday_cake')) {
-                                    target.src = '/assets/images/real_birthday_cake.jpg';
-                                  } else {
-                                    target.onerror = null;
-                                    target.style.display = 'none';
+                      {/* Video 00:14–00:17 Signature Stack: Three Espresso-Bronze Rounded Event Detail Cards (DATE, VENUE, TIME) */}
+                      <div className="w-full flex flex-col gap-1.5 my-1">
+                        {/* Card 1: DATE */}
+                        <div className="w-full px-3 py-1.5 rounded-[12px] bg-gradient-to-r from-[#573c22] via-[#4c331c] to-[#573c22] text-[#f9f1e1] border border-[#c9a66b]/45 shadow-[0_4px_12px_rgba(74,49,25,0.2)] flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-lg border border-[#e3c998]/40 bg-[#422c17]/60 flex items-center justify-center shrink-0">
+                            <Calendar className="w-3.5 h-3.5 text-[#ebd3a7]" />
+                          </div>
+                          <div className="flex-1 text-left min-w-0">
+                            <div className="text-[9.5px] uppercase tracking-[0.2em] text-[#e3c998] font-semibold leading-tight">
+                              {language === 'kh' ? 'កាលបរិច្ឆេទ / DATE :' : 'DATE :'}
+                            </div>
+                            <div className="text-[11.5px] sm:text-xs font-bold tracking-[0.12em] text-[#fffaf0] truncate tabular-nums">
+                              {(() => {
+                                if (eventDate) {
+                                  const d = new Date(eventDate);
+                                  if (!isNaN(d.getTime())) {
+                                    const dd = String(d.getDate()).padStart(2, '0');
+                                    const mm = String(d.getMonth() + 1).padStart(2, '0');
+                                    const yyyy = d.getFullYear();
+                                    return `${dd}.${mm}.${yyyy}`;
                                   }
-                                }}
-                                className="w-18 h-18 sm:w-20 sm:h-20 object-cover rounded-lg"
-                              />
-                            );
-                          })()}
-                          <div className="absolute -bottom-1.5 -right-1.5 bg-[#991b1b] text-[#fde047] rounded-full p-1 shadow-sm border border-[#fde047]/70">
-                            <Cake className="w-3 h-3" />
+                                  return eventDate;
+                                }
+                                return '25.05.2026';
+                              })()}
+                            </div>
                           </div>
                         </div>
 
-                        {/* Celebrant Khmer & English Signature */}
-                        <div className="flex flex-col items-start text-left min-w-0">
-                          <span
-                            className={`text-[10px] uppercase tracking-[0.18em] font-semibold ${
-                              theme === 'light' ? 'text-[#8a5d1c]' : 'text-[#d4af37]'
-                            }`}
-                          >
-                            {language === 'kh' ? 'ម្ចាស់ពិធីខួបកំណើត' : 'CELEBRATING'}
-                          </span>
-                          {(singlePerson ? groom : (groom || bride)) && (
-                            <span
-                              className={`font-bold tracking-wide truncate max-w-[180px] sm:max-w-[200px] ${
-                                theme === 'light' ? 'text-[#2b1d0e]' : 'text-[#fff7e6]'
-                              }`}
-                              style={{
-                                fontFamily: 'Moul',
-                                fontSize: '20px',
-                                lineHeight: '50px',
-                              }}
-                            >
-                              {singlePerson ? groom : (groom || bride)}
-                            </span>
-                          )}
-                          <h2
-                            className={`font-bold tracking-wider truncate max-w-[180px] sm:max-w-[200px] ${
-                              theme === 'light' ? 'text-[#9a3412]' : 'text-[#fde047]'
-                            }`}
-                            style={{
-                              fontFamily: "'Playfair Display', 'Cormorant Garamond', Georgia, serif",
-                              fontSize: 'clamp(1.15rem, 4.6vw, 1.4rem)',
-                              lineHeight: '1.25',
-                            }}
-                          >
-                            {(singlePerson ? (groomEn || groom) : (groomEn || groom)) || 'SAMARA'}
-                          </h2>
-                        </div>
-                      </div>
-
-                      {/* Handwritten / Editorial Letter Message Paragraph on Ruled Paper Lines */}
-                      <p
-                        className={`relative z-10 max-w-[310px] sm:max-w-[340px] mx-auto px-2 py-1 text-[11.5px] sm:text-xs leading-relaxed italic border-t border-b ${
-                          theme === 'light'
-                            ? 'text-[#4a3520] border-[#c9972c]/25'
-                            : 'text-[#e5d5b5] border-[#d4af37]/20'
-                        }`}
-                        style={{
-                          fontFamily:
-                            language === 'kh'
-                              ? "'Kantumruy Pro', 'Noto Serif Khmer', serif"
-                              : "'Cormorant Garamond', 'Lora', Georgia, serif",
-                        }}
-                      >
-                        {language === 'kh'
-                          ? (invitationMessageKh?.trim() ||
-                              'ដោយក្តីសោមនស្សរីករាយ សូមគោរពអញ្ជើញចូលរួមអបអរសាទរពិធីខួបកំណើត និងពិសាអាហារសាមគ្គីប្រកបដោយភាពកក់ក្តៅ។')
-                          : (invitationMessageEn?.trim() ||
-                              'With joyful hearts, we warmly invite you to open this letter and join us for an unforgettable birthday evening.')}
-                      </p>
-
-                      {/* Editorial Letter Date, Time & Venue Dispatch Ledger */}
-                      <div
-                        className={`relative z-10 w-full max-w-[310px] sm:max-w-[340px] mx-auto my-1.5 px-3 py-2 rounded-xl border ${
-                          theme === 'light'
-                            ? 'bg-[#fbf5e8]/95 border-[#c9972c]/45 shadow-xs'
-                            : 'bg-[#1a1221]/85 border-[#d4af37]/35 shadow-xs'
-                        }`}
-                      >
-                        {/* Month & Year Kicker */}
-                        <div
-                          className={`text-[10.5px] font-bold tracking-[0.24em] uppercase mb-1 flex items-center justify-center gap-1.5 ${
-                            theme === 'light' ? 'text-[#8a5d1c]' : 'text-[#fde047]'
-                          }`}
-                        >
-                          <span>
-                            {(() => {
-                              if (eventDate) {
-                                const d = new Date(eventDate);
-                                if (!isNaN(d.getTime())) {
-                                  return `${d.toLocaleString('en-US', { month: 'long' }).toUpperCase()} · ${d.getFullYear()}`;
-                                }
-                              }
-                              return 'DECEMBER · CELEBRATION';
-                            })()}
-                          </span>
-                        </div>
-
-                        {/* Day · Date Number · Time Ledger with Tabular Numerals */}
-                        <div
-                          className={`w-full border-t border-b py-1 flex items-center justify-between px-2 tabular-nums ${
-                            theme === 'light'
-                              ? 'border-[#c9972c]/35 text-[#3d2710]'
-                              : 'border-[#d4af37]/30 text-[#f5e6c8]'
-                          }`}
-                        >
-                          <span className="font-bold tracking-wider uppercase text-[11px] sm:text-xs">
-                            {(() => {
-                              if (eventDate) {
-                                const d = new Date(eventDate);
-                                if (!isNaN(d.getTime())) {
-                                  return d.toLocaleString('en-US', { weekday: 'short' }).toUpperCase();
-                                }
-                              }
-                              return 'SATURDAY';
-                            })()}
-                          </span>
-                          <span
-                            className={`text-2xl sm:text-3xl font-black leading-none px-2 tabular-nums ${
-                              theme === 'light' ? 'text-[#9a3412]' : 'text-[#fde047]'
-                            }`}
-                          >
-                            {(() => {
-                              if (eventDate) {
-                                const d = new Date(eventDate);
-                                if (!isNaN(d.getTime())) {
-                                  return String(d.getDate());
-                                }
-                                const m = eventDate.match(/(\d{1,2})/);
-                                if (m) return m[1];
-                              }
-                              return '12';
-                            })()}
-                          </span>
-                          <span className="font-bold tracking-wider uppercase text-[11px] sm:text-xs tabular-nums">
-                            {eventTime || '06:30 PM'}
-                          </span>
-                        </div>
-
-                        {/* Expandable Location Dispatch */}
-                        <div className="mt-1.5 flex flex-col items-center">
+                        {/* Card 2: VENUE (Interactive Expandable Google Maps Link) */}
+                        <div className="w-full rounded-[12px] bg-gradient-to-r from-[#573c22] via-[#4c331c] to-[#573c22] text-[#f9f1e1] border border-[#c9a66b]/45 shadow-[0_4px_12px_rgba(74,49,25,0.2)] overflow-hidden">
                           <button
                             type="button"
                             onClick={() => setIsLocationExpanded(!isLocationExpanded)}
-                            className={`flex items-center justify-center gap-1 text-[10.5px] font-semibold tracking-wide transition-colors cursor-pointer max-w-full ${
-                              theme === 'light'
-                                ? 'text-[#6e4715] hover:text-[#9a3412]'
-                                : 'text-[#e6c678] hover:text-[#fde047]'
-                            }`}
+                            className="w-full px-3 py-1.5 flex items-center gap-2.5 text-left cursor-pointer hover:bg-white/5 transition-colors"
                           >
-                            <MapPin className="w-3 h-3 shrink-0" />
-                            <span className="truncate max-w-[215px] sm:max-w-[245px]">
-                              {eventLocation || 'Suon Monorom Sky Lounge & Restaurant (Koh Pich)'}
-                            </span>
+                            <div className="w-7 h-7 rounded-lg border border-[#e3c998]/40 bg-[#422c17]/60 flex items-center justify-center shrink-0">
+                              <MapPin className="w-3.5 h-3.5 text-[#ebd3a7]" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-[9.5px] uppercase tracking-[0.2em] text-[#e3c998] font-semibold leading-tight">
+                                {language === 'kh' ? 'ទីកន្លែង / VENUE :' : 'VENUE :'}
+                              </div>
+                              <div className="text-[11px] sm:text-[11.5px] font-bold tracking-[0.06em] text-[#fffaf0] truncate">
+                                {eventLocation || 'Suon Monorom Sky Lounge & Restaurant'}
+                              </div>
+                            </div>
                             <ChevronDown
-                              className={`w-3 h-3 transition-transform duration-200 shrink-0 ${
+                              className={`w-3.5 h-3.5 text-[#e3c998] transition-transform duration-200 shrink-0 ${
                                 isLocationExpanded ? 'rotate-180' : ''
                               }`}
                             />
@@ -1699,11 +1562,9 @@ export default function EnvelopeModal({
                                 initial={{ opacity: 0, height: 0 }}
                                 animate={{ opacity: 1, height: 'auto' }}
                                 exit={{ opacity: 0, height: 0 }}
-                                className={`w-full mt-1.5 pt-1.5 border-t text-center ${
-                                  theme === 'light' ? 'border-[#c9972c]/25' : 'border-[#d4af37]/25'
-                                }`}
+                                className="px-3 pb-2 pt-1 border-t border-[#e3c998]/20 text-center bg-[#3f2915]/70"
                               >
-                                <p className="text-[11px] font-medium mb-1">
+                                <p className="text-[10.5px] text-[#f5e7ce] mb-1.5 leading-snug">
                                   {eventLocation || 'Suon Monorom Sky Lounge & Restaurant, Koh Pich, Phnom Penh'}
                                 </p>
                                 <a
@@ -1712,96 +1573,142 @@ export default function EnvelopeModal({
                                   )}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#8a5d1c] hover:bg-[#714a14] text-white text-[10px] font-bold shadow-xs transition-all"
+                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#c9a66b] hover:bg-[#b89355] text-[#2e1d0d] text-[10px] font-bold shadow-xs transition-all"
                                 >
-                                  <MapPin className="w-3 h-3 text-[#fde047]" />
+                                  <MapPin className="w-3 h-3" />
                                   <span>{language === 'kh' ? 'មើលទីតាំងលើផែនទី Google Maps' : 'View on Google Maps'}</span>
                                 </a>
                               </motion.div>
                             )}
                           </AnimatePresence>
                         </div>
+
+                        {/* Card 3: TIME */}
+                        <div className="w-full px-3 py-1.5 rounded-[12px] bg-gradient-to-r from-[#573c22] via-[#4c331c] to-[#573c22] text-[#f9f1e1] border border-[#c9a66b]/45 shadow-[0_4px_12px_rgba(74,49,25,0.2)] flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-lg border border-[#e3c998]/40 bg-[#422c17]/60 flex items-center justify-center shrink-0">
+                            <Clock className="w-3.5 h-3.5 text-[#ebd3a7]" />
+                          </div>
+                          <div className="flex-1 text-left min-w-0">
+                            <div className="text-[9.5px] uppercase tracking-[0.2em] text-[#e3c998] font-semibold leading-tight">
+                              {language === 'kh' ? 'ម៉ោង / TIME :' : 'TIME :'}
+                            </div>
+                            <div className="text-[11px] sm:text-[11.5px] font-bold tracking-[0.1em] text-[#fffaf0] truncate tabular-nums">
+                              {eventTime || '06:30 PM TO 10:00 PM'}
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     </motion.div>
 
-                    {/* Front Envelope Pocket V-Flaps & Wax-Sealed Open Message Letter CTA */}
-                    <motion.div
-                      animate={
-                        isOpening
-                          ? { y: 76, opacity: 0, scale: 0.96 }
-                          : { y: 0, opacity: 1, scale: 1 }
-                      }
-                      transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-                      className="relative z-20 w-full -mt-10 sm:-mt-11 pt-3 pb-1 flex flex-col items-center"
-                    >
-                      {/* SVG Front Envelope Pocket Wings & Bottom V-Fold */}
-                      <svg
-                        viewBox="0 0 400 110"
-                        preserveAspectRatio="none"
-                        className="pointer-events-none absolute inset-x-0 bottom-0 w-full h-24 sm:h-26 z-0 drop-shadow-[0_-6px_16px_rgba(0,0,0,0.22)]"
-                      >
-                        <defs>
-                          <linearGradient id="bdayPocketLeftGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stopColor={theme === 'light' ? '#dfd0b4' : '#2a1a32'} />
-                            <stop offset="100%" stopColor={theme === 'light' ? '#c8b087' : '#1b1022'} />
-                          </linearGradient>
-                          <linearGradient id="bdayPocketBottomGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                            <stop offset="0%" stopColor={theme === 'light' ? '#e7dac2' : '#32203c'} />
-                            <stop offset="100%" stopColor={theme === 'light' ? '#cdb58c' : '#1e1325'} />
-                          </linearGradient>
-                        </defs>
-                        {/* Left & Right Diagonal Envelope Wings */}
-                        <polygon
-                          points="0,0 200,64 0,110"
-                          fill="url(#bdayPocketLeftGrad)"
-                          stroke="#d4af37"
-                          strokeWidth="1.2"
-                          strokeOpacity="0.55"
-                        />
-                        <polygon
-                          points="400,0 200,64 400,110"
-                          fill="url(#bdayPocketLeftGrad)"
-                          stroke="#d4af37"
-                          strokeWidth="1.2"
-                          strokeOpacity="0.55"
-                        />
-                        {/* Bottom V-Flap Pocket */}
-                        <polygon
-                          points="0,110 200,34 400,110"
-                          fill="url(#bdayPocketBottomGrad)"
-                          stroke="#d4af37"
-                          strokeWidth="1.5"
-                          strokeOpacity="0.7"
-                        />
-                      </svg>
-
-                      {/* Royal Wax-Sealed Open Message Letter Button */}
+                    {/* Bottom Open Invitation CTA Button */}
+                    <div className="relative z-20 w-full pt-1 pb-0.5 flex flex-col items-center">
                       <motion.button
                         id="open-invitation-btn"
                         onClick={handleOpenInvitation}
                         disabled={isOpening}
-                        whileHover={{ scale: 1.04, y: -2 }}
-                        whileTap={{ scale: 0.96 }}
-                        className="relative z-10 group w-auto max-w-[285px] sm:max-w-[310px] min-h-[46px] mx-auto py-2.5 px-6 sm:px-7 rounded-full text-xs sm:text-sm font-bold text-[#fffdf9] bg-gradient-to-r from-[#7c1d2e] via-[#991b1b] to-[#6b1624] hover:from-[#8f2235] hover:to-[#7c1d2e] shadow-[0_10px_28px_rgba(124,29,46,0.48),0_0_18px_rgba(212,175,55,0.35)] border-2 border-[#e6c678] flex items-center justify-center gap-2.5 transition-all duration-200 overflow-hidden cursor-pointer whitespace-nowrap"
+                        whileHover={{ scale: 1.03, y: -1 }}
+                        whileTap={{ scale: 0.97 }}
+                        className="relative z-10 group w-auto max-w-[285px] sm:max-w-[310px] min-h-[42px] mx-auto py-2 px-5 sm:px-6 rounded-full text-xs sm:text-sm font-bold text-[#fffaf0] bg-gradient-to-r from-[#5c3f23] via-[#73502d] to-[#5c3f23] hover:from-[#6b4a29] hover:to-[#4f351d] shadow-[0_10px_25px_rgba(78,54,32,0.38),0_0_16px_rgba(201,166,107,0.3)] border border-[#dfc496] flex items-center justify-center gap-2 transition-all duration-200 overflow-hidden cursor-pointer whitespace-nowrap"
                       >
-                        <div className="pointer-events-none absolute inset-0 z-[1] -translate-x-[100%] bg-gradient-to-r from-transparent via-[#fde047]/35 to-transparent transition-transform duration-1000 group-hover:translate-x-[100%]" />
+                        <div className="pointer-events-none absolute inset-0 z-[1] -translate-x-[100%] bg-gradient-to-r from-transparent via-[#f7e7c4]/30 to-transparent transition-transform duration-1000 group-hover:translate-x-[100%]" />
 
                         <div className="relative z-[2] flex items-center justify-center gap-2">
-                          <span className="w-6 h-6 rounded-full bg-gradient-to-br from-[#fde047] via-[#d4af37] to-[#9a6d16] text-[#4a121b] flex items-center justify-center shadow-inner shrink-0">
-                            <MailOpen className="w-3.5 h-3.5" />
+                          <span className="w-5.5 h-5.5 rounded-full bg-gradient-to-br from-[#f6ead3] via-[#dfc496] to-[#ad884e] text-[#4a321b] flex items-center justify-center shadow-inner shrink-0">
+                            <MailOpen className="w-3 h-3" />
                           </span>
                           <span
-                            className="tracking-wide text-[#fffdf9] drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] font-bold text-xs sm:text-sm whitespace-nowrap"
+                            className="tracking-wide text-[#fffaf0] drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)] font-bold text-xs sm:text-sm whitespace-nowrap"
                             style={{ fontFamily: "'Noto Serif Khmer', 'Playfair Display', serif" }}
                           >
                             {isOpening
-                              ? (language === 'kh' ? 'កំពុងបើកសំបុត្រ...' : 'Opening Letter...')
-                              : (language === 'kh' ? 'សូមចុចបើកសំបុត្រអញ្ជើញ' : 'Open Birthday Letter')}
+                              ? (language === 'kh' ? 'កំពុងបើកធៀបអញ្ជើញ...' : 'Opening Invitation...')
+                              : (language === 'kh' ? 'សូមចុចបើកធៀបអញ្ជើញ' : 'Open Birthday Invitation')}
                           </span>
-                          <Sparkles className="w-3.5 h-3.5 text-[#fde047] shrink-0" />
+                          <Sparkles className="w-3.5 h-3.5 text-[#ebd3a7] shrink-0" />
                         </div>
                       </motion.button>
-                    </motion.div>
+                    </div>
+
+                    {/* Video 00:00–00:03 Animated 3D Sculpted Ivory Rose & Pearl Gatefold Doors + Central Pearl-Gold Wax Seal */}
+                    <div
+                      className={`absolute inset-0 z-30 overflow-hidden rounded-[22px] sm:rounded-[28px] ${
+                        isWaxFlapOpen ? 'pointer-events-auto' : 'pointer-events-none'
+                      }`}
+                    >
+                      {/* Left Gatefold Door (Left 50% of birthday_video_gatefold_cover.jpg) */}
+                      <motion.div
+                        initial={{ x: '0%' }}
+                        animate={{
+                          x: isOpening ? '-112%' : isWaxFlapOpen ? '0%' : '-102%',
+                        }}
+                        transition={{
+                          duration: isOpening ? 0.75 : 1.15,
+                          delay: !isOpening && !isWaxFlapOpen ? 0.35 : 0,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                        className="absolute top-0 bottom-0 left-0 w-1/2 border-r-[1.5px] border-[#b69764] shadow-[10px_0_28px_rgba(58,40,22,0.28)]"
+                        style={{
+                          backgroundImage: "url('/assets/aistudio/birthday_video_gatefold_cover.jpg')",
+                          backgroundSize: '200% 100%',
+                          backgroundPosition: 'left center',
+                        }}
+                      />
+
+                      {/* Right Gatefold Door (Right 50% of birthday_video_gatefold_cover.jpg) */}
+                      <motion.div
+                        initial={{ x: '0%' }}
+                        animate={{
+                          x: isOpening ? '112%' : isWaxFlapOpen ? '0%' : '102%',
+                        }}
+                        transition={{
+                          duration: isOpening ? 0.75 : 1.15,
+                          delay: !isOpening && !isWaxFlapOpen ? 0.35 : 0,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                        className="absolute top-0 bottom-0 right-0 w-1/2 border-l-[1.5px] border-[#b69764] shadow-[-10px_0_28px_rgba(58,40,22,0.28)]"
+                        style={{
+                          backgroundImage: "url('/assets/aistudio/birthday_video_gatefold_cover.jpg')",
+                          backgroundSize: '200% 100%',
+                          backgroundPosition: 'right center',
+                        }}
+                      />
+
+                      {/* Central Embossed Pearl-Gold Wax Seal Button (Interactive when Gatefold is Closed) */}
+                      <motion.button
+                        type="button"
+                        onClick={() => setIsWaxFlapOpen(false)}
+                        initial={{ scale: 1, opacity: 1 }}
+                        animate={
+                          isWaxFlapOpen && !isOpening
+                            ? { scale: 1, opacity: 1 }
+                            : { scale: 0.72, opacity: 0 }
+                        }
+                        transition={{
+                          duration: 0.55,
+                          delay: !isOpening && !isWaxFlapOpen ? 0.25 : 0,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                        className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 group flex flex-col items-center focus:outline-none ${
+                          isWaxFlapOpen ? 'cursor-pointer pointer-events-auto' : 'pointer-events-none'
+                        }`}
+                        title={language === 'kh' ? 'ចុចលើត្រាដើម្បីបើកទ្វារធៀប' : 'Click the wax seal to open gatefold doors'}
+                      >
+                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full p-1.5 bg-gradient-to-br from-[#f5efe2] via-[#e2d2b5] to-[#b89b6a] shadow-[0_10px_28px_rgba(72,50,27,0.38),inset_0_2px_4px_rgba(255,255,255,0.9)] border border-[#cbb082] flex items-center justify-center transition-transform duration-300 group-hover:scale-105">
+                          <div className="w-full h-full rounded-full border border-dashed border-[#9e7c47]/70 bg-gradient-to-br from-[#EFE6D5] via-[#dfd0b4] to-[#c4a878] flex flex-col items-center justify-center text-[#5c4022] shadow-inner">
+                            <Cake className="w-5 h-5 text-[#7a562d] mb-0.5" />
+                            <span
+                              className="text-[10px] font-bold tracking-widest uppercase"
+                              style={{ fontFamily: "'Playfair Display', serif" }}
+                            >
+                              {language === 'kh' ? 'បើកធៀប' : 'OPEN'}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="mt-2 px-3 py-1 rounded-full bg-[#54381d]/90 text-[#fff8eb] text-[10.5px] font-khmer font-semibold tracking-wide shadow-md border border-[#d6b782]/60">
+                          {language === 'kh' ? 'ចុចលើត្រាដើម្បីបើកទ្វារធៀប' : 'Tap Wax Seal to Open'}
+                        </span>
+                      </motion.button>
+                    </div>
                   </div>
                 ) : isHousewarming ? (
                   <KhmerNatureHousewarmingCover
