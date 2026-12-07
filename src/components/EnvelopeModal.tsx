@@ -555,6 +555,7 @@ export default function EnvelopeModal({
 
   useEffect(() => {
     if (isOpen) {
+      setIsWaxFlapOpen(false);
       document.body.style.overflow = 'hidden';
       return () => {
         document.body.style.overflow = '';
@@ -562,7 +563,7 @@ export default function EnvelopeModal({
     } else {
       document.body.style.overflow = '';
     }
-  }, [isOpen]);
+  }, [isOpen, eventType, id]);
 
   const triggerAutoPlayMusic = () => {
     try {
@@ -1250,13 +1251,13 @@ export default function EnvelopeModal({
                           type="button"
                           onClick={() => setIsWaxFlapOpen((prev) => !prev)}
                           className="px-2.5 py-1 rounded-lg text-[10.5px] font-khmer font-semibold flex items-center gap-1 shadow-xs backdrop-blur-md border cursor-pointer transition-colors whitespace-nowrap shrink-0 bg-[#fffdf9]/90 hover:bg-white border-[#b89762]/55 text-[#54381d]"
-                          title={language === 'kh' ? 'បិទ ឬ បើកទ្វារធៀប' : 'Close / Open Gatefold Doors'}
+                          title={language === 'kh' ? 'បើក ឬ បិទទ្វារធៀប' : 'Open / Close Gatefold Doors'}
                         >
                           <MailOpen className="w-3.5 h-3.5 text-[#8c6635]" />
                           <span>
                             {isWaxFlapOpen
-                              ? (language === 'kh' ? 'បើកទ្វារធៀប' : 'Open Gatefold')
-                              : (language === 'kh' ? 'មើលគម្របបិទជិត' : 'Seal Cover')}
+                              ? (language === 'kh' ? 'មើលគម្របបិទជិត' : 'Seal Cover')
+                              : (language === 'kh' ? 'បើកទ្វារធៀប' : 'Open Gatefold')}
                           </span>
                         </button>
 
@@ -1294,12 +1295,12 @@ export default function EnvelopeModal({
 
                     {/* Interior Baroque Archway Content (Video 00:04–00:17 Layout) */}
                     <motion.div
-                      initial={{ opacity: 0, scale: 0.96, y: 10 }}
+                      initial={false}
                       animate={
                         isOpening
                           ? { opacity: 0, scale: 1.04, y: -24 }
-                          : isWaxFlapOpen
-                          ? { opacity: 0.3, scale: 0.97, y: 4 }
+                          : !isWaxFlapOpen
+                          ? { opacity: 0.25, scale: 0.97, y: 4 }
                           : { opacity: 1, scale: 1, y: 0 }
                       }
                       transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
@@ -1629,21 +1630,20 @@ export default function EnvelopeModal({
                       </motion.button>
                     </div>
 
-                    {/* Video 00:00–00:03 Animated 3D Sculpted Ivory Rose & Pearl Gatefold Doors + Central Pearl-Gold Wax Seal */}
+                    {/* Video 00:00–00:03 3D Sculpted Ivory Rose & Pearl Gatefold Doors + Central Pearl-Gold Wax Seal (Starts Closed — No Auto Open) */}
                     <div
                       className={`absolute inset-0 z-30 overflow-hidden rounded-[22px] sm:rounded-[28px] ${
-                        isWaxFlapOpen ? 'pointer-events-auto' : 'pointer-events-none'
+                        !isWaxFlapOpen && !isOpening ? 'pointer-events-auto' : 'pointer-events-none'
                       }`}
                     >
                       {/* Left Gatefold Door (Left 50% of birthday_video_gatefold_cover.jpg) */}
                       <motion.div
-                        initial={{ x: '0%' }}
+                        initial={false}
                         animate={{
-                          x: isOpening ? '-112%' : isWaxFlapOpen ? '0%' : '-102%',
+                          x: isOpening ? '-112%' : isWaxFlapOpen ? '-102%' : '0%',
                         }}
                         transition={{
-                          duration: isOpening ? 0.75 : 1.15,
-                          delay: !isOpening && !isWaxFlapOpen ? 0.35 : 0,
+                          duration: isOpening ? 0.75 : 1.05,
                           ease: [0.22, 1, 0.36, 1],
                         }}
                         className="absolute top-0 bottom-0 left-0 w-1/2 border-r-[1.5px] border-[#b69764] shadow-[10px_0_28px_rgba(58,40,22,0.28)]"
@@ -1656,13 +1656,12 @@ export default function EnvelopeModal({
 
                       {/* Right Gatefold Door (Right 50% of birthday_video_gatefold_cover.jpg) */}
                       <motion.div
-                        initial={{ x: '0%' }}
+                        initial={false}
                         animate={{
-                          x: isOpening ? '112%' : isWaxFlapOpen ? '0%' : '102%',
+                          x: isOpening ? '112%' : isWaxFlapOpen ? '102%' : '0%',
                         }}
                         transition={{
-                          duration: isOpening ? 0.75 : 1.15,
-                          delay: !isOpening && !isWaxFlapOpen ? 0.35 : 0,
+                          duration: isOpening ? 0.75 : 1.05,
                           ease: [0.22, 1, 0.36, 1],
                         }}
                         className="absolute top-0 bottom-0 right-0 w-1/2 border-l-[1.5px] border-[#b69764] shadow-[-10px_0_28px_rgba(58,40,22,0.28)]"
@@ -1673,41 +1672,29 @@ export default function EnvelopeModal({
                         }}
                       />
 
-                      {/* Central Embossed Pearl-Gold Wax Seal Button (Interactive when Gatefold is Closed) */}
+                      {/* Central Embossed Pearl-Gold Wax Seal Hotspot (Unobstructed Video Wax Seal — Tapping Opens Gatefold) */}
                       <motion.button
                         type="button"
-                        onClick={() => setIsWaxFlapOpen(false)}
-                        initial={{ scale: 1, opacity: 1 }}
+                        aria-label={language === 'kh' ? 'ចុចលើត្រាដើម្បីបើកទ្វារធៀប' : 'Click the wax seal to open gatefold doors'}
+                        onClick={() => {
+                          triggerAutoPlayMusic();
+                          setIsWaxFlapOpen(true);
+                        }}
+                        initial={false}
                         animate={
-                          isWaxFlapOpen && !isOpening
+                          !isWaxFlapOpen && !isOpening
                             ? { scale: 1, opacity: 1 }
                             : { scale: 0.72, opacity: 0 }
                         }
                         transition={{
-                          duration: 0.55,
-                          delay: !isOpening && !isWaxFlapOpen ? 0.25 : 0,
+                          duration: 0.45,
                           ease: [0.22, 1, 0.36, 1],
                         }}
-                        className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 group flex flex-col items-center focus:outline-none ${
-                          isWaxFlapOpen ? 'cursor-pointer pointer-events-auto' : 'pointer-events-none'
+                        className={`absolute inset-0 z-40 w-full h-full bg-transparent focus:outline-none ${
+                          !isWaxFlapOpen && !isOpening ? 'cursor-pointer pointer-events-auto' : 'pointer-events-none'
                         }`}
                         title={language === 'kh' ? 'ចុចលើត្រាដើម្បីបើកទ្វារធៀប' : 'Click the wax seal to open gatefold doors'}
-                      >
-                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full p-1.5 bg-gradient-to-br from-[#f5efe2] via-[#e2d2b5] to-[#b89b6a] shadow-[0_10px_28px_rgba(72,50,27,0.38),inset_0_2px_4px_rgba(255,255,255,0.9)] border border-[#cbb082] flex items-center justify-center transition-transform duration-300 group-hover:scale-105">
-                          <div className="w-full h-full rounded-full border border-dashed border-[#9e7c47]/70 bg-gradient-to-br from-[#EFE6D5] via-[#dfd0b4] to-[#c4a878] flex flex-col items-center justify-center text-[#5c4022] shadow-inner">
-                            <Cake className="w-5 h-5 text-[#7a562d] mb-0.5" />
-                            <span
-                              className="text-[10px] font-bold tracking-widest uppercase"
-                              style={{ fontFamily: "'Playfair Display', serif" }}
-                            >
-                              {language === 'kh' ? 'បើកធៀប' : 'OPEN'}
-                            </span>
-                          </div>
-                        </div>
-                        <span className="mt-2 px-3 py-1 rounded-full bg-[#54381d]/90 text-[#fff8eb] text-[10.5px] font-khmer font-semibold tracking-wide shadow-md border border-[#d6b782]/60">
-                          {language === 'kh' ? 'ចុចលើត្រាដើម្បីបើកទ្វារធៀប' : 'Tap Wax Seal to Open'}
-                        </span>
-                      </motion.button>
+                      />
                     </div>
                   </div>
                 ) : isHousewarming ? (
